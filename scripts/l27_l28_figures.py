@@ -135,20 +135,48 @@ def export_png(svg_path, width_mm):
 
 # ---------------------------------------------------------------- L27 figures
 
+def l27_hit_regions():
+    """Uniform states for the circle and Buffon experiments."""
+    b = [text(4, 7, "(a)  State (x, y): circle in a square"),
+         text(87, 7, "(b)  Needle state (θ, d): Buffon’s experiment")]
+    def tick(x, y, label, vertical=False):
+        if vertical:
+            return line([(x-1,y),(x,y)]) + text(x-2,y+1.2,label,SM,"end")
+        return line([(x,y),(x,y+1)]) + text(x,y+5,label,SM,"middle")
+    b.extend([rect(17,14,46,46),
+              '<circle cx="40" cy="37" r="23" fill="#cde5ec" stroke="#1f77b4" stroke-width=".4"/>',
+              text(40,38,"Hit",anchor="middle"),text(66,62,it("x")),text(14,12,it("y"))])
+    for i,lab in enumerate(["−1","0","1"]):
+        b.extend([tick(17+23*i,60,lab),tick(17,60-23*i,lab,True)])
+    x0, w, y0, h = 101, 66, 60, 46
+    pts = [(x0+w*u,y0-.75*h*math.sin(math.pi*u)) for u in np.linspace(0,1,121)]
+    coords = " ".join(f"{x:.2f},{y:.2f}" for x,y in pts)
+    b += [f'<polygon points="{coords}" fill="{BLUE_FILL}"/>',line(pts, BLUE,.45),
+          rect(x0,y0-h,w,h), text(134,22,"Miss",anchor="middle"),
+          text(134,48,"Cross",anchor="middle"),text(170,62,it("θ")),text(98,12,it("d"))]
+    for frac,lab in [(0,"0"),(.5,"π/2"),(1,"π")]:
+        b.append(tick(x0+w*frac,y0,lab))
+    for frac,lab in [(0,"0"),(.75,"L/2"),(1,"D/2")]:
+        b.append(tick(x0,y0-h*frac,lab,True))
+    return svg(182,68,"Monte Carlo states in two geometric experiments",
+               "The shaded disk represents hits. The shaded area under the sine curve represents crossings.",
+               layer("states","State spaces","\n".join(b)))
+
+
 def l27_time_scales():
-    """Log time axis: our GPU MD run against measured copper self-diffusion at 1000 K."""
-    W, H = 170, 78
+    """Log time axis: the MD time window and reference diffusion times at 1000 K."""
+    W, H = 170, 63
     x0, x1 = 8.0, 162.0
     lo, hi = -15, 1
     def X(t):
         return x0 + (math.log10(t) - lo) / (hi - lo) * (x1 - x0)
-    ya = 46.0
+    ya = 52.0
     b = []
-    # what MD reaches: our run (2 ns) and a very large run (1 us)
+    # What MD reaches in one GPU day for this run, or in a very large run.
     b.append(rect(X(1e-15), ya - 9, X(1e-6) - X(1e-15), 9, fill=PALE, stroke="none"))
     b.append(line([(X(1e-6), ya - 9), (X(1e-6), ya - 15)], GREY, 0.3))
     b.append(rect(X(1e-15), ya - 9, X(46e-9) - X(1e-15), 9, fill=BLUE_FILL, stroke="none"))
-    b.append(text(X(46e-9) - 1.5, ya - 3.2, "one GPU day: 46 ns", size=SM, anchor="end", fill=BLUE))
+    b.append(text(X(46e-9) - 1.5, ya - 3.2, "MD: 46 ns per GPU day", size=SM, anchor="end", fill=BLUE))
     b.append(text(X(1e-6) - 1.0, ya - 12.0, "largest runs", size=SM, anchor="end", fill=GREY))
     b.append(line([(x0, ya), (x1 + 3, ya)], INK, 0.5, marker=True))
     for e in range(lo, hi + 1, 3):
@@ -158,26 +186,127 @@ def l27_time_scales():
     for e, lab in labels.items():
         b.append(text(X(10.0 ** e), ya + 5.6, lab, size=SM, anchor="middle"))
     b.append(text(x1 + 3, ya + 5.6, "time", size=SM, anchor="end", style="italic"))
-    events = [
-        (168e-15, "one Cu–Cu vibration", "168 fs", INK, 24, "middle", 0),
-        (4.7e-6, "one hop of an atom", "about 5 µs", RED, 19, "end", -1.5),
-        (1.8e-3, "rearrangement over 5 nm", "about 2 ms", RED, 24, "start", 1.5),
-    ]
-    for t, name, val, col, hgt, anchor, dx in events:
+    for t, cx, title, duration, mode in [
+        (1e-13, 28, "Typical metal vibration", "≈ 10² fs", "vibration"),
+        (4.7e-6, 99, "Hop to a vacancy", "≈ 5 µs", "hop"),
+        (1.8e-3, 143, "Rearrangement over 5 nm", "≈ 2 ms", "pattern"),
+    ]:
         xx = X(t)
-        y_base = ya - 9 if t < 1e-6 else ya   # keep the dashed line clear of the band label
-        b.append(line([(xx, y_base), (xx, ya - hgt - 0.8)], col, 0.35, dash="1.2,0.8"))
-        b.append(f'<circle cx="{xx:.2f}" cy="{ya:.2f}" r="1.1" style="fill:{col};stroke:none" />')
-        b.append(text(xx + dx, ya - hgt - 6.0, name, size=SM, anchor=anchor, fill=col))
-        b.append(text(xx + dx, ya - hgt - 2.0, val, size=SM, anchor=anchor, fill=col, weight="bold"))
-    yb = ya + 13
-    b.append(line([(X(46e-9), yb), (X(1.8e-3), yb)], RED, 0.5, marker=True, start_marker=True))
-    b.append(text((X(46e-9) + X(1.8e-3)) / 2, yb + 5.4, "about 40 000 GPU days", size=FS, anchor="middle", fill=RED))
-    b.append(text(X(1e-15), yb + 5.4, "Cu self-diffusion at 1000 K:", size=SM))
-    b.append(text(X(1e-15), yb + 10.0, it("D") + " ≈ 2.3 × 10" + sup("−15") + " m" + sup("2") + "/s", size=SM))
-    return svg(W, H, "Time scales of MD and of atomic rearrangement in copper at 1000 K",
-               "Logarithmic time axis from 1 fs to 10 s. A blue band marks the 46 ns that our GPU MD run covers in one day, and a grey band extends to 1 µs for the largest runs. One copper hop takes about 5 µs, and rearrangement over 5 nm about 2 ms, from the measured self-diffusion coefficient.",
+        b.extend([text(cx, 5, title, size=SM, anchor="middle"),
+                  text(cx, 29, duration, size=SM, anchor="middle", fill=RED),
+                  line([(cx, 30), (xx, 35), (xx, ya)], RED, 0.3),
+                  f'<circle cx="{xx}" cy="{ya}" r="0.9" fill="{RED}" />'])
+        # Paired snapshots: grey host atoms, blue tracked atoms, open vacancy.
+        for stage, x in enumerate((cx - 12, cx + 5)):
+            for i in range(3):
+                for j in range(3):
+                    u, v = x + 3.6*i, 11 + 3.6*j
+                    active = (i, j) == (1, 1)
+                    if mode == "vibration" and active:
+                        u += (stage - 0.5)*1.6
+                    if mode == "hop" and j == 1:
+                        active = i == 1 + stage
+                        if i == 2 - stage:
+                            b.append(f'<circle cx="{u}" cy="{v}" r="1.3" fill="white" stroke="{MID}" stroke-dasharray=".6 .4" stroke-width=".3"/>')
+                            continue
+                    if mode == "pattern":
+                        active = (i == j if stage == 0 else i == 2)
+                    b.append(atom(u, v, int(active), 1.45))
+        b.append(line([(cx-2.8, 14.6), (cx+2, 14.6)], GREY, .4, marker=True))
+    return svg(W, H, "Time scales of MD and atomic diffusion at 1000 K",
+               "Logarithmic time axis from 1 fs to 10 s. A blue band marks the 46 ns that our GPU MD run covers in one day, and a grey band extends to 1 µs for the largest runs. The reference diffusivity gives about 5 µs for a hop and 2 ms for diffusion over 5 nm.",
                layer("axis", "Time axis and events", "\n".join(b)))
+
+
+
+def l27_multiscale_chart():
+    """Edit the original L22 Wikipedia diagram using Holec's SVG window paths."""
+    W, H = 172, 114
+    # Original SVG coordinates and logarithmic units per decade.
+    # Extend time past the original 1 s tick without moving the earlier ticks.
+    scale, offset = 0.414, 2
+
+    def px(u):
+        return offset + scale * u
+
+    def py(v):
+        return offset + scale * v
+
+    t_min, t_max, L_min, L_max = 1e-14, 1e3, 1e-10, 1e-3
+    D_ref = 2.3e-15
+
+    def X(t):
+        return px(34.4 + (math.log10(t) + 14) * (333.7 - 34.4) / 14)
+
+    def Y(L):
+        return py(238.2 - (math.log10(L) + 10) * (238.2 - 12.2) / 7)
+
+    left, right, top, bottom = X(t_min), X(t_max), Y(L_max), Y(L_min)
+    axes = [rect(left, top, right - left, bottom - top, sw=0.265)]
+    # Match the box frame and inwards major/minor logarithmic ticks in L22.
+    for e in range(-14, 4):
+        for k in range(1, 10 if e < 3 else 2):
+            x = X(k * 10.0 ** e)
+            length = 2.05 if k == 1 else 1.05
+            for y, delta in [(bottom, -length), (top, length)]:
+                axes.append(line([(x, y), (x, y + delta)], INK, 0.2))
+        if e % 2 == 0:
+            axes.append(text(X(10.0 ** e), bottom + 4.7, "10" + sup(str(e).replace("-", "−")),
+                             size=SM, anchor="middle"))
+    for e in range(-10, -2):
+        for k in range(1, 10 if e < -3 else 2):
+            y = Y(k * 10.0 ** e)
+            length = 2.05 if k == 1 else 1.05
+            for x, delta in [(left, length), (right, -length)]:
+                axes.append(line([(x, y), (x + delta, y)], INK, 0.2))
+        axes.append(text(left - 1.6, Y(10.0 ** e) + 1.2,
+                         "10" + sup(str(e).replace("-", "−")), size=SM, anchor="end"))
+    axes.append(text((left + right) / 2, H - 2, "Time [s]", anchor="middle"))
+    axes.append(f'<g transform="translate(5 {(top + bottom) / 2:.2f}) rotate(-90)">'
+                + text(0, 0, "Length [m]", anchor="middle") + "</g>")
+
+    windows, titles = [], []
+    for x, y, w, h, labels in [
+        (21, 80, 23, 19, ["Atomistic", "methods", "(L29)"]),
+        (45, 65, 33, 18, ["Empirical MD"]),
+        (77, 52, 53, 27, ["Monte Carlo (L27)"]),
+        (101, 9, 65, 43, ["Continuum modeling", "(L28)"]),
+    ]:
+        windows.append(rect(x, y, w, h, fill=PALE, stroke=RED, sw=.5, rx=3))
+        for row, label in enumerate(labels):
+            titles.append(text(x+w/2, y+5.6+row*5.2, label, size=4.4, anchor="middle"))
+
+    x1, y1 = X(1.74e-9), Y(7.6e-9)
+    L2, L3 = 10e-9, 1e-6
+    x2, y2 = X(L2 ** 2 / (6 * D_ref)), Y(L2)
+    x3, y3 = X(L3 ** 2 / (6 * D_ref)), Y(L3)
+    star = " ".join(
+        f"{x2 + r * math.sin(i * math.pi / 5):.2f},{y2 - r * math.cos(i * math.pi / 5):.2f}"
+        for i, r in enumerate([2.05, 0.88] * 5)
+    )
+    events = [
+        line([(43.2, 68.3), (x1 - 1.5, y1)], BLUE),
+        f'<circle cx="{x1:.2f}" cy="{y1:.2f}" r="1.45" style="fill:{BLUE};stroke:white;stroke-width:0.22" />',
+        text(42.0, 68.7, "Our MD run", size=4, anchor="end", fill=BLUE),
+        line([(x2, y2 + 1.9), (x2, 84.1)], RED),
+        rect(x2 - 14.4, 84.1, 28.8, 4.4, fill="white", stroke="none"),
+        text(x2, 87.9, "10 nm diffusion", size=4, anchor="middle", fill=RED),
+        line([(x3, y3 - 1.8), (x3, 40.5)], RED),
+        text(148, 39.7, "Phase formation", size=4, anchor="middle", fill=RED),
+        f'<rect x="{x3-1.1:.2f}" y="{y3-1.1:.2f}" width="2.2" height="2.2" '
+        f'transform="rotate(45 {x3:.2f} {y3:.2f})" style="fill:{RED};stroke:white;stroke-width:0.22" />',
+        f'<polygon points="{star}" style="fill:{RED};stroke:white;stroke-width:0.22" />',
+    ]
+
+    return svg(W, H, "Length and time scales for Cu–Ag phase separation",
+               "Adapted from David Holec (2016), https://commons.wikimedia.org/wiki/File:Holec2016P40.svg "
+               "(CC BY-SA 4.0), the diagram used in L22. Schematic method windows; "
+               "three Cu–Ag markers.",
+               "\n".join(layer(ident, label, "\n".join(items)) for ident, label, items in [
+                   ("axes", "Logarithmic axes", axes), ("windows", "Method windows from L22", windows),
+                   ("labels", "Method labels", titles),
+                   ("targets", "Simulation and diffusion scales", events),
+               ]))
 
 
 def l27_lattice_attempt():
@@ -628,7 +757,9 @@ def l28_gradient_penalty():
 
 if __name__ == "__main__":
     outputs = {
+        "L27-two-hit-regions.svg": (l27_hit_regions(), 182),
         "L27-time-scales.svg": (l27_time_scales(), 170),
+        "L27-multiscale-chart.svg": (l27_multiscale_chart(), 172),
         "L27-lattice-attempt.svg": (l27_lattice_attempt(), 160),
         "L27-two-state.svg": (l27_two_state(), 150),
         "L28-three-answers.svg": (l28_three_answers(), 120),

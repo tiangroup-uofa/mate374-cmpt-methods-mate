@@ -1,0 +1,3 @@
+L27-metropolis-rule.svg redraws the acceptance-curve and current/trial-state diagram on slide 15 of Hao Zhang's MATE 374 Lecture 34.
+Source PDF: /home/ttian7/.pi-pocket/uploads/331255/mx3ikl16-ee06bc65-MATE 374 Lecture 34 (dragged).pdf, page 4 of the excerpt.
+Uses course SVG style and state terminology. Source provenance is kept here rather than in the student-facing caption.

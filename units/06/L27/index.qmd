@@ -1,6 +1,6 @@
 ---
 title: "L27 · Monte Carlo techniques"
-subtitle: "Why molecular dynamics cannot watch a Cu–Ag alloy separate, and how random numbers can"
+subtitle: "How can we follow diffusion beyond the time scale of molecular dynamics?"
 body-classes: lecture-page
 from: markdown+tex_math_single_backslash
 bibliography: ../../../references.bib
@@ -10,198 +10,259 @@ format:
       text: |
         <style>
         main mjx-container[display="true"] { max-width: 100%; overflow-x: auto; overflow-y: hidden; padding: 0.25em 0; }
+        .l27-origins { display: grid; grid-template-columns: 2fr 3fr; gap: 1.25rem; align-items: center; }
+        @media (max-width: 800px) { .l27-origins { grid-template-columns: 1fr; } }
         </style>
 ---
 
 ::: {.callout-note}
 ## Central question
 
-A copper–silver alloy quenched from high temperature separates into Cu-rich and Ag-rich regions. Molecular dynamics already knows the forces between the atoms. Why can it not show us this separation, and what kind of simulation can?
+If we skip the vibrations and let Cu and Ag atoms exchange sites, will we see the alloy separate? What would we measure to tell?
 :::
 
 ## Learning outcomes
 
 By the end of this lecture, you should be able to:
 
-1. **Estimate** the time an atom waits between hops in a solid, and compare it with the time an MD run covers.
-2. **Explain** why simulating a random process is a way of calculating an average.
-3. **Generate** random events with a given probability in NumPy, and use a seed to repeat a run.
-4. **Write** a lattice Monte Carlo loop that moves atoms one attempt at a time.
-5. **Measure** a diffusion coefficient from that loop, and estimate how many attempts a microstructure needs.
+1. **Estimate** how long atoms wait between hops and compare it with the duration of an MD run.
+2. **Calculate** a probability or a volume from random draws, and explain what limits the accuracy of the estimate.
+3. **Implement** neighbour swaps that conserve alloy composition and count both accepted and rejected attempts.
+4. **Test** the lattice model against two observations: the growth of mean-squared displacement and the arrangement of Ag atoms.
 
-## The problem for this unit: a Cu–Ag alloy that will not stay mixed
+## Case study: Phase separation of Cu–Ag alloy
 
-Copper and silver are both fcc metals, and above about 780 °C they mix in the liquid. On cooling, they separate. The micrographs below show an Ag–Cu alloy close to the eutectic composition after directional solidification. The dark rods and plates are Cu-rich, and the bright matrix is Ag-rich. Faster growth gives a finer pattern [@xu2022cunanowires].
+We use copper and silver together in everything from utensils to electrical wire. Sterling silver utensils contain 92.5% silver by mass. Adding copper makes them harder. In fine electrical wires, the proportions are reversed: adding silver to copper increases tensile strength while retaining high electrical conductivity. Where surface oxidation is a concern, copper wire can also be plated with silver.
 
-![SEM cross-sections of an Ag–39.9 at% Cu eutectic alloy grown at (a) 14, (b) 25, and (c) 34 µm/s. Dark regions are the Cu-rich phase. Scale bars are 2 µm. From @xu2022cunanowires, Fig. 2, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).](../../../assets/L27-cuag-eutectic-sem.jpg){#fig-cuag-sem width="85%" fig-alt="Three scanning electron micrographs at 10,000 times magnification. Panel a shows fine, wavy dark lamellae in a bright matrix. Panels b and c show dark rods that become smaller and more closely spaced as the growth rate increases."}
+Look at the Cu–Ag alloy under a scanning electron microscope (@fig-cuag-sem). The dark regions are rich in copper and the light regions are rich in silver. The two metals have formed distinct phases.
 
-The phase diagram tells us where this happens. Below the eutectic temperature, almost every composition lies in the two-phase region \(\alpha+\beta\), where \(\alpha\) is Cu with a little Ag dissolved and \(\beta\) is Ag with a little Cu. You constructed the same kind of boundary in [Assignment 4, Problem 4](../../../assignments/A4/index.qmd#problem-4-phase-separation-in-pbsn-solder-35-marks), where a common tangent to two Gibbs-energy curves gave the compositions of the two phases in Pb–Sn solder.
+![**(a–c)** Cu-rich (dark) and Ag-rich (light) phases in SEM cross-sections of a Cu–Ag alloy. Scale bars are 2 µm. SEM panels from @xu2022cunanowires, Fig. 2, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). **Lower right:** Cu–Ag alloy wire from [Taiwan Rainbow](https://rainbow-alloys.com.tw/en/shop/copper-silver-alloy-cuag/).](../../../assets/L27-cuag-sem-and-wire.png){#fig-cuag-sem width="90%" fig-alt="Four tiles. The first three are scanning electron micrographs: dark Cu-rich plates in panel a become rods in b and finer rods in c. The fourth tile shows spools of copper–silver alloy wire."}
 
-![Calculated Ag–Cu phase diagram, with temperature in °C against mass % Ag. The \(\alpha\) and \(\beta\) solid solutions are narrow, and the two-phase region \(\alpha+\beta\) fills most of the diagram below the eutectic E. NIST, after Hayes et al. (1986), public domain.](../../../assets/L27-ag-cu-phase-diagram.jpg){#fig-agcu-diagram width="55%" fig-alt="Phase diagram from pure Cu on the left to pure Ag on the right. A liquid region sits above two liquidus lines that meet at a eutectic point near 72 mass percent Ag and 780 degrees Celsius. Narrow alpha and beta regions hug the two edges, and alpha plus beta fills the area below the eutectic line."}
+To see what changes with silver content, follow the two sides of the eutectic point E in @fig-agcu-diagram. As the liquid cools, Cu-rich solid forms first on the left and Ag-rich solid forms first on the right. In either case, any liquid that reaches E solidifies as a mixture of the two phases.
 
-A phase diagram describes the end state. It does not say how a uniform alloy turns into two phases, how fast, or what pattern it forms on the way. These are the questions that Unit 6 answers, using the same alloy throughout:
+Below the eutectic point, follow the purple tie line at 727 °C (1000 K), the temperature we will use in MD:
 
-- **L27:** why MD is too slow for this process, and how a Monte Carlo simulation moves atoms by random events.
-- **L28:** how Boltzmann probabilities make Ag atoms cluster, how parallel hardware runs millions of events per second, and how the atoms become a continuous composition field.
-- **L29:** where the atomic energies in all these simulations come from.
+- **Left endpoint, \(\alpha\):** a Cu-rich solid solution with about 6 mass% Ag.
+- **Right endpoint, \(\beta\):** an Ag-rich solid solution with about 94 mass% Ag.
+- **Between the endpoints, \(\alpha+\beta\):** both solids coexist. Our alloy contains 20 at% Ag (about 30 mass% Ag), so its overall composition, marked by the diamond, lies in this region.
 
-## First attempt: molecular dynamics
+The Gibbs-energy sketch on the right shows why the two solids coexist. The common tangent touches the two curves at the tie-line endpoints. Compare the two diamonds at 30 mass% Ag. The open diamond on the Cu-rich branch shows the **higher Gibbs energy of the uniform alloy**. The filled diamond on the tangent shows how much lower the energy is when the same alloy separates into Cu-rich and Ag-rich phases. You used the same construction for Pb–Sn solder in [Assignment 4, Problem 4](../../../assignments/A4/index.qmd#problem-4-phase-separation-in-pbsn-solder-35-marks).
 
-We already have a tool that moves atoms. In [L24](../../05/L24/index.qmd)–[L26](../../05/L26/index.qmd), MD followed atoms by integrating Newton's equations, with forces from an interatomic potential. L26 showed that an embedded-atom (EAM) potential describes metals much better than a pair potential, and an EAM potential fitted to the Cu–Ag system already exists [@williams2006embedded]. So we set up the experiment directly:
+![**(a)** Calculated Cu–Ag phase diagram with a tie line at 727 °C. Phase diagram from NIST, after Hayes et al. (1986), public domain. **(b)** Gibbs-energy schematic at the same temperature. Matching symbols mark the two equilibrium phase compositions and the overall alloy composition.](../../../assets/L27-cuag-phase-and-gibbs.svg){#fig-agcu-diagram width="100%" fig-alt="Left: a purple line at 727 degrees Celsius connects the Cu-rich alpha and Ag-rich beta boundaries, with the alloy marked at 30 mass percent Ag. Right: a sloping common tangent touches the two schematic Gibbs-energy curves at the same endpoint compositions. At the overall alloy composition, the two-phase mixture on the tangent has lower energy than the uniform solid."}
 
-- **Starting state:** an fcc crystal of 32,000 atoms, with 20% of the sites chosen at random to hold Ag. This is a fully mixed alloy, the state right after a quench.
-- **Conditions:** 1000 K and zero pressure (NPT, [L25](../../05/L25/index.qmd#npt-a-pressure-controller-changes-the-cell)). The phase diagram places Cu–20 at% Ag at this temperature well inside \(\alpha+\beta\), so the atoms should separate.
-- **Engine:** LAMMPS [@thompson2022lammps] on one office GPU, with a 2 fs time step. The run advances 46 ns of simulated time per day of computing.
+The plates and rods in the micrographs formed during solidification. Suppose instead that we start with solid Cu and Ag already mixed at random on the lattice. At 1000 K the common tangent predicts two phases. Can we watch Ag atoms leave some regions and accumulate in others?
 
-The animation shows a single atomic layer of the crystal for 1.7 ns, the length of the run.
+### First attempt: molecular dynamics
+
+To follow how the atoms move, we use the embedded-atom potential for Cu–Ag [@williams2006embedded], available from [OpenKIM](https://openkim.org/id/EAM_Dynamo_WilliamsMishinHamilton_2006_CuAg__MO_128703483589_005) and the [NIST repository](https://www.ctcms.nist.gov/potentials/system/Ag-Cu/). As in [L26](../../05/L26/index.qmd), the energy of an atom depends on the electron density contributed by its neighbours as well as their distances.
+
+- **Crystal:** To simulate a fully mixed alloy, we start with 32,000 atoms on an fcc lattice and assign Ag at random to about 20% of the sites. Cu occupies the rest.
+- **Conditions:** We hold the crystal at 1000 K (727 °C) and allow its volume to adjust to zero applied pressure. This temperature is below the eutectic. At this composition, the equilibrium phases are a Cu-rich solid and an Ag-rich solid.
+- **MD run:** LAMMPS on a GPU, with a 2 fs time step, for about 2 ns [@thompson2022lammps]. [Download the raw LAMMPS input file](../../../data/l27/in.cuag){download="in.cuag"}.
+
+Watch the dark Ag atoms in the animation. Does the alloy separate on this time scale?
 
 ::: {.content-visible when-format="html"}
-![Cu–20 at% Ag at 1000 K in MD, one (100) layer of a 32,000-atom crystal. Ag is dark and Cu is light. The atoms vibrate around their sites, and the arrangement does not change over 1.7 ns.](../../../assets/L27-cuag-md.gif){#fig-cuag-md width="60%" fig-alt="Animated square layer of atoms, light copper and dark silver, randomly mixed. The frames show small thermal jitter but the same random arrangement from the first to the last frame."}
+![Cu–20 at% Ag at 1000 K in MD. We follow the same (100) layer of the 32,000-atom crystal throughout the run. Ag is dark and Cu is light.](../../../assets/L27-cuag-md.gif){#fig-cuag-md width="60%" fig-alt="Animated square layer of atoms, light copper and dark silver, randomly mixed. The frames show small thermal jitter but the same random arrangement from the first to the last frame."}
 :::
 
 ::: {.content-visible unless-format="html"}
-![Cu–20 at% Ag at 1000 K in MD, one (100) layer of a 32,000-atom crystal, after 1.7 ns. Ag is dark and Cu is light. The arrangement is the same as at the start.](../../../assets/L27-cuag-md-final.png){width="60%"}
+![Cu–20 at% Ag at 1000 K after 1.7 ns of MD. The image shows a (100) layer of the 32,000-atom crystal. Ag is dark and Cu is light. The arrangement is the same as at the start.](../../../assets/L27-cuag-md-final.png){width="60%"}
 :::
 
-Nothing happens. The mean-squared displacement of the atoms stays between 0.25 and 0.27 Å² for the whole run. That is the size of a thermal vibration. An atom that hopped to a neighbouring site would have moved 2.6 Å, or 6.6 Å² squared. Every atom vibrates around its own site, and none has moved.
+**No Ag-rich regions appear!** The atoms vibrate about their lattice sites. After an initial rise, their mean-squared displacement (MSD) stays near 0.26 Å² throughout the MD run. Diffusion would make the MSD increase with time.
 
-![Mean-squared displacement of all 32,000 atoms during the MD run. It jumps to the size of a thermal vibration within the first picoseconds and then stays flat, far below the value for a single hop (dashed).](../../../assets/L27-md-msd.png){#fig-md-msd width="70%" fig-alt="A flat blue line near 0.25 square angstroms from 0 to 1.7 nanoseconds, well below a red dashed line at 6.6 square angstroms labelled one hop to a neighbouring site."}
+![Mean-squared displacement of the 32,000 atoms. The dashed line marks the squared distance between neighbouring lattice sites (6.6 Å²).](../../../assets/L27-md-msd.png){#fig-md-msd width="80%" fig-alt="The measured displacement levels off near 0.26 square angstroms, well below the dashed line at 6.6 square angstroms."}
 
 ### How long would we need to wait?
 
-Diffusion in a solid needs an atom to jump into a neighbouring vacant site over an energy barrier. Tracer measurements of copper self-diffusion between 958 and 1335 K give [@kuper1954selfdiffusion]
+An atom can move through the solid by hopping into a neighbouring vacancy. How often does that happen at 1000 K? As a reference, tracer measurements in pure copper give the Arrhenius equation [@kuper1954selfdiffusion]:
 
 \[
-D=0.468\ \mathrm{cm^2\,s^{-1}}\,\exp\!\left(-\frac{Q}{RT}\right),\qquad Q=47.1\ \mathrm{kcal\,mol^{-1}}\approx2.04\ \mathrm{eV}.
+D(T) = (4.68\times10^{-5}\ \mathrm{m^2\,s^{-1}})\,
+       \exp\!\left(-\frac{Q}{k_{\mathrm B}T}\right),
+\qquad Q \approx 2.04\ \mathrm{eV}.
 \]
 
-This is the Arrhenius form from [L09](../../02/L09/index.qmd). At 1000 K it gives \(D\approx2.3\times10^{-15}\ \mathrm{m^2/s}\). We use it as the estimate for our alloy. A random walk of hops of length \(a=0.256\ \mathrm{nm}\) in three dimensions spreads as \(\langle R^2\rangle=6Dt\), the Einstein relation from [L25](../../05/L25/index.qmd#fitting-diffusivity-reading-material). The numbers follow:
+The **roughly 2 eV activation energy** includes both the cost of forming a vacancy and the barrier to moving an atom into it. At 1000 K the thermal energy \(k_{\mathrm B}T\) is only 0.086 eV. The exponential therefore reduces the diffusivity to about \(2.3\times10^{-15}\ \mathrm{m^2\,s^{-1}}\). This gives us a time scale for comparison with MD. The rate of Ag redistribution in the alloy will depend on how Cu and Ag diffuse together.
 
-- **Hop rate:** \(\Gamma=6D/a^2\approx2\times10^{5}\ \mathrm{s^{-1}}\), so each atom waits about 5 µs between hops.
-- **Vibrations per hop:** a Cu–Cu vibration lasts 168 fs ([L25](../../05/L25/index.qmd#bond-vibrations-set-a-short-time-scale)). An atom vibrates about 28 million times for each successful hop.
-- **Separation over 5 nm:** \(t=L^2/(6D)\approx2\ \mathrm{ms}\).
+Using the [three-dimensional diffusion relation from L25](../../05/L25/index.qmd#fitting-diffusivity-reading-material), \(t=L^2/(6D)\), we can estimate:
 
-![Time scales at 1000 K. One day of our GPU run covers 46 ns. A single hop takes about 5 µs, and rearranging a 5 nm region about 2 ms.](../../../assets/L27-time-scales.svg){#fig-time-scales width="100%" fig-alt="Logarithmic time axis from 1 femtosecond to 10 seconds. A blue band ends at 46 nanoseconds for one GPU day, and a grey band ends at 1 microsecond for the largest runs. Markers show one Cu–Cu vibration at 168 fs, one hop at about 5 microseconds, and rearrangement over 5 nm at about 2 milliseconds. A red arrow labelled about 40,000 GPU days spans the gap."}
+- **Waiting time between hops:** inserting the nearest-neighbour distance, 0.256 nm, gives about 5 µs per atom.
+- **Diffusion over 5 nm or 10 nm:** about 2 ms or 7 ms, respectively. Doubling the distance takes four times as long.
 
-At 46 ns per day, 2 ms takes about 40,000 days, more than a century of computing for a region 5 nm across. Our run of 1.7 ns covered less than a thousandth of the time between two hops of a single atom. The MD run was correct, and it answered its question: in 1.7 ns, the alloy stays mixed.
+![Atomic motion on three time scales. From left to right, the snapshot pairs show vibration about a lattice site, hopping into a vacancy, and rearrangement through repeated hops.](../../../assets/L27-time-scales.svg){#fig-time-scales width="100%" fig-alt="Typical metal vibration takes about 100 femtoseconds. The estimated wait for a hop is 5 microseconds, and diffusion over 5 nanometres takes 2 milliseconds. One GPU day of MD covers 46 nanoseconds."}
 
-How do we reach the hops, then? MD spends almost all its effort on the 28 million vibrations that end where they started. Each vibration either ends in a hop or does not. If we treat the hop as a random event with a known probability, we can skip the vibrations and simulate only the events that change the arrangement. A simulation built from random events is called a **Monte Carlo** simulation.
+Look at the circle and the star in @fig-l27-multiscale. Our MD cell is already 7.6 nm across, close to the 10 nm distance of interest. The gap is on the *time* axis: we ran for 1.7 ns, while diffusion across 10 nm takes roughly 7 ms. Even the 5 nm estimate, about 2 ms, would require 40,000 GPU days at 50 ns of simulated time per day. Most of those force evaluations would resolve atoms vibrating at the same sites.
 
-## Monte Carlo: a casino and a card game
+![Length and time scales for Cu–Ag phase separation. The method windows are schematic. The star marks diffusion over 10 nm. The diamond marks a micrometre, the scale of a phase pattern. Adapted from the [Wikipedia diagram used in L22](../../05/L22/index.qmd#fig-scales-wiki) by @holec2016multiscale, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).](../../../assets/L27-multiscale-chart.svg){#fig-l27-multiscale width="100%" fig-alt="Logarithmic time on the horizontal axis and length on the vertical axis. The four method windows cover atomistic methods, empirical MD, Monte Carlo, and continuum modeling. The MD run and the 10 nm diffusion target lie at similar lengths but are millions of times apart in time."}
 
-::::: {.scientist-method-inline}
-::: {.scientist-method-text}
-The name comes from the casino in Monaco. In 1946, the mathematician Stanislaw Ulam was recovering from an illness at home and playing solitaire. He wondered how likely a game was to come out, gave up on counting the card arrangements, and realised that laying out the cards many times and counting the successes would answer the question [@eckhardt1987stan]. At Los Alamos, he and John von Neumann applied the same idea to neutrons travelling through a fissile core, where each neutron's path is a chain of random collisions. ENIAC, one of the first electronic computers, could follow thousands of such random histories. Nicholas Metropolis suggested the name, partly because Ulam had an uncle who borrowed money from relatives because he "just had to go to Monte Carlo" [@metropolis1987beginning]. In 1953, Metropolis, the Rosenbluths, and Augusta and Edward Teller added the rule for sampling atoms at a given temperature, which we use in L28 [@metropolis1953equation].
+**How can we use the atomic motion from MD while simulating much longer time scales?** We can sample the hops as random events. In mathematics and materials simulation, methods that use random sampling are known as **Monte Carlo methods**. The name comes from a gambling story.
+
+### Monte Carlo: when gambling meets mainstream science
+
+::::: {.l27-origins}
+::: {}
+Monte Carlo is a wealthy district in Monaco, a small country on the Mediterranean coast. Its casinos made it famous for gambling. How did its name end up in mathematics? In 1946, while recovering from an illness, Stanislaw Ulam wondered how often he could win at solitaire. It was easier to play many games and count the wins than to work out every possible sequence of cards [@eckhardt1987stan]. When Nicholas Metropolis later suggested “Monte Carlo” as a code name for the group’s classified work at Los Alamos, he had Ulam’s uncle in mind: the uncle used to borrow money to gamble in Monte Carlo [@metropolis1987beginning].
 :::
-:::: {.scientist-portraits}
-::: {.scientist-portrait}
-![](../../../assets/L27-stanislaw-ulam.jpg){width="78" fig-alt="Wartime Los Alamos badge photograph of Stanislaw Ulam"}
-
-**Stanislaw Ulam**
-
-[Los Alamos badge photo](https://commons.wikimedia.org/wiki/File:Stanislaw_M._Ulam_Los_Alamos_ID.png) · Public domain
+::: {}
+![Monaco and three scientists associated with Monte Carlo methods. [Panorama by Tobi 87](https://commons.wikimedia.org/wiki/File:Panorama_von_Monaco-La_Turbie.jpg), cropped, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Portraits: Los Alamos and LLNL, public domain.](../../../assets/L27-monte-carlo-origins.png){#fig-mc-origins fig-alt="From left to right: Monaco seen from La Turbie, Stanislaw Ulam, Nicholas Metropolis, and Edward Teller."}
 :::
-::: {.scientist-portrait}
-![](../../../assets/L27-nicholas-metropolis.jpg){width="78" fig-alt="Portrait of Nicholas Metropolis in later life"}
-
-**Nicholas Metropolis**
-
-[Los Alamos National Laboratory](https://commons.wikimedia.org/wiki/File:Nicholas_Metropolis.jpeg) · Public domain
-:::
-::: {.scientist-portrait}
-![](../../../assets/L27-edward-teller.jpg){width="78" fig-alt="Portrait of Edward Teller in 1958"}
-
-**Edward Teller**
-
-[LLNL, 1958](https://commons.wikimedia.org/wiki/File:Edward_Teller_(1958)-LLNL-restored.jpg) · Public domain
-:::
-::::
 :::::
 
-:::: {.columns}
-::: {.column width="58%"}
-![The Monte Carlo casino in the 1890s. Photochrom print, Library of Congress, public domain.](../../../assets/L27-monte-carlo-casino.jpg){#fig-casino fig-alt="Colour-tinted photograph of the ornate Monte Carlo casino building with gardens and palm trees in front."}
-:::
-::: {.column width="42%"}
+Neutron scattering was among the earliest applications. Neutrons can scatter in many directions after each collision. Rather than enumerate every sequence of collisions, Ulam and John von Neumann sampled neutron paths and counted the outcomes. Today we use the same idea in multiscale materials simulations. In this class, the event we sample will be an atomic hop.
+
+If you’re interested in the story behind the name, here’s the short version we generated with NotebookLM.
+
+::: {#fig-mc-story}
 ::: {.content-visible when-format="html"}
 ```{=html}
-<video controls playsinline preload="metadata" poster="../../../assets/L27-monte-carlo-intro-poster.jpg" width="100%" style="max-height: 480px; background: black;" aria-label="Short narrated video on the origin of the Monte Carlo method">
+<video controls playsinline preload="metadata" poster="../../../assets/L27-monte-carlo-intro-poster.jpg" style="display:block;max-width:100%;max-height:420px;margin:auto" aria-label="The story behind the name Monte Carlo">
   <source src="../../../assets/L27-monte-carlo-intro.mp4" type="video/mp4">
-  Your browser does not support embedded video. <a href="../../../assets/L27-monte-carlo-intro.mp4">Open the video directly</a>.
+  <a href="../../../assets/L27-monte-carlo-intro.mp4">Open the video directly</a>.
 </video>
 ```
-*AI-generated video (Google NotebookLM) from a course script. The people and scenes are drawn illustrations.*
 :::
+::: {.content-visible unless-format="html"}
+![](../../../assets/L27-monte-carlo-intro-poster.jpg){width="40%"}
 :::
-::::
 
-## Simulating a random process is calculating an average
+The story behind the name Monte Carlo. Narration and illustrations generated with Google NotebookLM from a course script.
+:::
 
-We have used Monte Carlo before. In [L01](../../01/L01/index.qmd#first-numerical-experiment-buffons-needle), we dropped virtual needles on a lined floor and counted crossings. Each throw gave a value of 1 for a crossing and 0 otherwise. The crossing fraction after \(N\) throws was the average of those values,
+## Simulating a random process ↔ calculating an average
+
+Monte Carlo methods sample **states**. What counts as a state depends on the physics we want to describe. After a neutron scatters, its state might specify its energy and direction. After a needle lands, its state specifies its angle and position. From that state we can tell whether the needle crossed a line.
+
+1. **Single run:** draw the state according to the model’s probabilities. For a neutron, some scattering directions may be more probable than others.
+2. **Many runs:** repeat the experiment \(N\) times with the same probability rules. The rules stay fixed even though the sampled states differ.
+3. **Averaging:** record 1 for a crossing and 0 for a miss. The average of these numbers is the number of crossings divided by the total number of throws.
+
+### Two experiments for estimating \(\pi\)
+
+Recall Buffon’s needle from [L01](../../01/L01/index.qmd#first-numerical-experiment-buffons-needle). Needle A misses the line and needle B crosses it. What distinguishes their states? Measure the angle \(\theta\) relative to the parallel floor lines and the perpendicular distance \(d\) from the needle’s **centre** to the nearest line. The pair \((\theta,d)\) contains everything we need to decide whether the needle crosses.
+
+![Buffon’s needle: \(L\) is the needle length and \(D\) is the spacing between lines. The marks on B show how to measure \(\theta\) and \(d\). Adapted from the [Buffon’s needle illustration used in L01](../../01/L01/index.qmd#first-numerical-experiment-buffons-needle).](../../../assets/L27-buffon-needle-state.png){#fig-l27-buffon-physical width="40%" fig-alt="Needle A misses and B crosses a vertical line. On B, theta is measured from the vertical through its centre; d is the horizontal distance from that centre to the nearest line."}
+
+Now plot each throw as a point. For the familiar circle-in-a-square experiment, the point is the position \((x,y)\). For Buffon’s needle, the point is the state \((\theta,d)\). In both panels, the shading tells us which states count as hits.
+
+![**(a)** States inside the disk count as hits. **(b)** Needle states on or below the curve count as crossings.](../../../assets/L27-two-hit-regions.svg){#fig-l27-hit-regions width="100%" fig-alt="Left: the shaded unit disk inside a square of side two. Right: distance d versus angle theta, with crossing states shaded below the curve d equals half the needle length times sine theta."}
+
+We can now find the average in two ways:
+
+1. **Count the sampled states.** Divide the number of points inside the shaded region by the total number of throws. This gives the Monte Carlo estimate.
+2. **Calculate the probability analytically.** Because we sample uniformly, the exact probability is the shaded area divided by the total area.
+
+Both fractions describe the same probability. The area ratio contains \(\pi\), so we can set it equal to the observed hit fraction and solve for an estimate of \(\pi\).
+
+- **Circle in a square.** Draw \(x\) and \(y\) independently between \(-1\) and \(1\). Count a hit when \(x^2+y^2\le 1\). The unit circle encloses area \(\pi\) and the square has area 4, so \(p=\pi/4\). If 785 of 1,000 points land inside the circle, we estimate \(\pi\) as \(4(785/1000)=3.14\).
+- **Needle on a lined floor.** Let the needle length be \(L\) and the line spacing be \(D\), with \(L\le D\). For each throw, record the needle’s angle \(\theta\) to the lines and the distance \(d\) from its centre to the nearest line. These are independent and uniform, with \(0\le\theta<\pi\) and \(0\le d\le D/2\). The tip reaches a line if \(d\le (L/2)\sin\theta\). This explains the arch: a needle parallel to the lines has no reach across them, while a perpendicular needle can reach \(L/2\) from its centre.
+
+The shaded area under the arch is \(\int_0^\pi (L/2)\sin\theta\,d\theta=L\). The rectangle has area \(\pi D/2\), so the crossing probability is \(2L/(\pi D)\) [@weissteinbuffon]. Writing the estimates in terms of the counts gives:
 
 \[
-\widehat P=\frac{x_1+x_2+\cdots+x_N}{N},\qquad x_i\in\{0,1\},
+\boxed{
+\begin{aligned}
+\text{Circle:}\quad &\widehat\pi=4\,\frac{\text{points inside}}{\text{total points}},\\
+\text{Needle:}\quad &\widehat\pi=\frac{2L}{D}\,\frac{\text{total throws}}{\text{crossings}}\qquad(\text{crossings}>0).
+\end{aligned}}
 \]
 
-and it estimated the crossing probability \(2L/(\pi D)\). That probability is an integral over every possible position and angle of a needle, so the random throws were calculating an integral by averaging. In [L02](../../01/L02/index.qmd#return-to-buffons-needle), we measured how the error of such an average shrinks: the estimate of \(\pi\) had a typical error of \(2.37/\sqrt N\). In [L04](../../01/L04/index.qmd), we made the throws faster with NumPy, compiled loops, many cores, and a GPU.
+In [Unit 1](../../01/L02/index.qmd#return-to-buffons-needle), we found that the typical error in our Buffon’s needle estimate of \(\pi\) decreases as \(1/\sqrt{N}\), where \(N\) is the number of throws. That’s slow. But is it really that bad? In high dimensions, Monte Carlo can work well because we can sample points without building a grid along every axis.
 
-The same reasoning holds for any random process we simulate:
+### What if the sphere has ten dimensions?
 
-- **One run** of the process gives one random outcome, such as a crossing or the time until a hop.
-- **Many runs** give a distribution of outcomes.
-- **The average** over runs estimates the expected value, and its error decreases as \(1/\sqrt N\). Four times as many runs halve the error.
+![Five grid points along each axis give \(5^2\) points in 2D and \(5^3\) in 3D. In \(N\) dimensions, the grid has \(m^N\) points.](../../../assets/L27-sphere-grids.svg){#fig-l27-sphere-grids width="100%" fig-alt="A circle on a square grid, a sphere in a cubic grid, and an arrow to N dimensions. Each drawn axis has five grid points."}
 
-A random event therefore plays the role that a time step played in MD. MD advanced the atoms by a deterministic rule, and here the next state is chosen by drawing random numbers.
+Let's compare two methods: integration on a grid or running Monte Carlo?
 
-## Random numbers in NumPy
+- **Integration on a grid:** Put \(m\) points along each axis. At each point, the function is 1 inside the sphere and 0 outside. Apply Simpson's weights and sum over all \(m^N\) points.
+- **Monte Carlo:** Draw \(n\) points uniformly in the box. If \(H\) fall inside the sphere, multiply the fraction \(H/n\) by the box volume \(2^N\).
 
-A computer produces random numbers with a **pseudo-random number generator**, a deterministic algorithm whose output passes statistical tests for randomness. In NumPy, we create a generator once and draw from it:
+The comparison shows two main points:
 
-```python
-import numpy as np
+1. **Monte Carlo's error decreases at the same rate in every dimension:** \(O(1/\sqrt n)\). The curves have the same slope, though their error levels differ.
+2. **Grid integration requires an astronomical number of points as the dimension increases.** With \(m\) points per axis, the total is \(m^N\). Here the Simpson grids grow from hundreds of points in 2D to billions in 10D.
 
-rng = np.random.default_rng(374)   # 374 is the seed
-u = rng.random()                   # a uniform number in [0, 1)
-site = rng.integers(400)           # a whole number 0, 1, ..., 399
-```
+![Monte Carlo errors from repeated runs. The right column gives the smallest tested Simpson grid with error no greater than the endpoint of each curve.](../../../assets/L27-sphere-convergence.svg){#fig-l27-sphere-convergence width="100%" fig-alt="Three Monte Carlo error curves follow a slope of minus one half. The matching Simpson grids contain 5.29 times 10 squared points in 2D, 4.83 times 10 to the sixth in 6D, and 3.49 times 10 to the ninth in 10D."}
 
-How to use these draws:
+Change the number of throws in the notebook to extend the curves.
 
-- **Seed:** the same seed reproduces the same sequence, so a run can be repeated exactly and an error can be traced. A different seed gives an independent run. In L04, parallel workers needed separate streams from `SeedSequence.spawn` for the same reason.
-- **An event with probability \(p\):** draw \(u\) and let the event happen if \(u<p\). Since \(u\) is uniform, the chance that it falls below \(p\) is exactly \(p\).
-- **A random choice among \(n\) options:** draw `rng.integers(n)`. Each option has probability \(1/n\).
-
-These three lines are all we need to simulate the atom hops. Return to the vibrating atom. Each vibration ends in a hop with a small probability \(p\), so the atom keeps drawing \(u\) until \(u<p\):
-
-```python
-def vibrations_until_hop(p, rng):
-    count = 0
-    while True:
-        count += 1
-        if rng.random() < p:
-            return count
-```
-
-Repeating this for many atoms gives the distribution of waiting times. The probability that the first \(k-1\) vibrations fail and the \(k\)-th succeeds is \((1-p)^{k-1}p\), and its average is \(1/p\) vibrations. For copper at 1000 K, \(p\approx3.6\times10^{-8}\), so the average wait is the 28 million vibrations we estimated from the measured diffusivity. Use the slider to watch the simulated histogram follow the exact curve, and notice how widely individual atoms differ around the average.
-
-::: {.quarto-wasm-local notebook="l27_random_events.edit.py" title="Waiting for a hop: random events in NumPy" height="560" loading="lazy" fullscreen="true"}
-**Static fallback.** With \(p=0.1\) and 1,000 atoms, the simulated waiting times form a decaying histogram that follows \((1-p)^{k-1}p\), and their average is close to the exact value of 10 vibrations. Some atoms hop on the first vibration and a few wait more than 40.
+::: {.quarto-wasm-local notebook="l27_sphere_volume.edit.py" title="Sphere volume: convergence and grid size" height="760" loading="lazy" fullscreen="true"}
+**Static fallback.** With seed 374 and 10,000 throws per run, the relative RMS errors are 0.54%, 3.48% and 21.0% in 2D, 6D and 10D. The corresponding Simpson grids contain 529, 4,826,809 and 3,486,784,401 points.
 :::
 
-## A lattice Monte Carlo, one attempt at a time
+## The same idea applies to atomistic simulations
 
-Now we build the alloy simulation. Every atom in the fcc crystal sits on a lattice site, and a hop moves it to a neighbouring site. To keep the picture small, we use a two-dimensional square lattice of \(L\times L\) sites with periodic boundaries, as in [L25](../../05/L25/index.qmd#periodic-boundary-conditions). Each site holds a Cu or an Ag atom, and a hop exchanges the atoms on two neighbouring sites. In a real crystal, the exchange happens through a vacancy. Here we let two neighbours swap directly, which keeps the composition fixed and the code short.
+Take a cubic array with 64 atoms along each direction:
 
-![One Monte Carlo attempt. (a) Pick a random site. (b) Pick one of its four neighbours. (c) Draw \(u\), and swap the two atoms if \(u<p\).](../../../assets/L27-lattice-attempt.svg){#fig-lattice-attempt width="95%" fig-alt="Three 6 by 6 lattices of grey Cu and blue Ag atoms. In panel a, a red ring marks one Ag atom. In panel b, a second ring marks its Cu neighbour and a double arrow joins them. In panel c, the Ag and Cu atoms have exchanged places."}
+- **Number of atoms:** \(64\times64\times64=64^3=262{,}144\).
+- **Two choices per atom:** displace it a small distance to the left or to the right.
+- **Number of possible states:** \(2\times2\times\cdots\times2=2^{64^3}\), with one factor of 2 for each atom.
 
-The procedure for one attempt:
+A **state** specifies the positions of all the atoms. Even with just two positions available to each atom, we cannot enumerate all the states. Monte Carlo lets us sample them instead.
 
-1. **Pick a site** \(i\) at random from the \(L^2\) sites.
-2. **Pick a neighbour** \(j\) at random from its four neighbours.
-3. **Draw** \(u\). If \(u<p\), exchange the atoms on \(i\) and \(j\).
-4. **Repeat.** A **sweep** is \(L^2\) attempts, so every site is tried once on average.
+Which states should we sample? If we draw every atom's position independently throughout the box, two atoms can land almost on top of each other, as in @fig-l27-trial. Their repulsive energy is large, so such states carry very little equilibrium weight.
 
-Written out in pure Python, the loop has no hidden steps. The lists `x` and `y` record each atom's position without wrapping at the boundary, so we can measure how far it travels, as we did with unwrapped coordinates in L25:
+![**(a)** Independent positions can place two atoms too close together. **(b)** Starting from an existing state, displace the highlighted atom while its neighbours stay in place.](../../../assets/L27-overlap-local-trial.png){#fig-l27-trial width="86%" fig-alt="Left: two overlapping spheres. Right: an arrow connects two positions of one highlighted atom among six fixed neighbours."}
+
+### Metropolis sampling
+
+At temperature \(T\), the probability of a state depends on its energy \(U\) through the **Boltzmann factor**:
+
+\[
+\boxed{P(\text{state})\propto \exp\!\left(-\frac{U}{k_{\mathrm B}T}\right).}
+\]
+
+A state whose energy is \(10k_{\mathrm B}T\) higher has only \(e^{-10}\), about one part in 22,000, of the probability. **Importance sampling** draws the low-energy states more often, so they contribute more often to the average.
+
+The **Metropolis method** builds this sampling into a sequence of trial moves [@metropolis1953equation]. Start from the current state, move an atom, and calculate the energy change \(\Delta U=U_{\text{trial}}-U_{\text{current}}\). Choose trial moves so that proposing a move and its reverse are equally likely. Then use the acceptance rule
+
+\[
+\boxed{p_{\text{accept}}=
+\begin{cases}
+1, & \Delta U\le0,\\
+\exp[-\Delta U/(k_{\mathrm B}T)], & \Delta U>0.
+\end{cases}}
+\]
+
+- **Lower or equal energy:** accept the trial state.
+- **Higher energy:** draw \(r\) uniformly between 0 and 1. Accept if \(r<p_{\text{accept}}\).
+- **Rejected move:** keep the current state and count it again in the average.
+
+![The Metropolis test. A random number below the curve accepts the move. The two boxes show an atom’s proposed displacement from the current state to the trial state.](../../../assets/L27-metropolis-rule.svg){#fig-l27-metropolis width="100%" fig-alt="Left: acceptance is one for downhill moves and decreases exponentially for uphill moves, with example accepted and rejected random numbers. Right: two boxes show the current and trial positions of one atom."}
+
+The occasional uphill move lets the atoms leave a local energy minimum. After equilibration, the sequence samples states with their Boltzmann probabilities, and we average the recorded measurements without an extra energy weight.
+
+For Cu–Ag, we can apply the same test to an exchange of two neighbours. The state says which atom occupies each lattice site, and the energy change tells us how likely the exchange should be.
+
+### How often do atoms hop?
+
+Landau and Binder describe the change from integrating a trajectory to drawing a sequence of moves this way:
+
+> In a Monte Carlo simulation, we attempt to follow the ‘time dependence’ of a model for which change, or growth, does not proceed in some rigorously predefined fashion (e.g. according to Newton’s equations of motion) but rather in a stochastic manner which depends on a sequence of random numbers which is generated during the simulation. [@landau2000guide, p. 1]
+
+First suppose the neighbours stay fixed, so each attempt has the same hop probability \(p\). NumPy’s generator supplies two different draws:
+
+- **Which site?** `rng.integers(n)` selects one of \(n\) sites with equal probability.
+- **Does the hop occur?** `rng.random()` selects a number \(r\) uniformly between 0 and 1. Accept when \(r<p\). For \(p=0.1\), one tenth of the interval gives a hop.
+
+What does the atom do between hops? It keeps its site. For the first hop to occur on the third attempt, the first two trials must fail and the third must succeed. The probability is \((1-p)(1-p)p\). For a first hop on attempt \(k\), the same reasoning gives \((1-p)^{k-1}p\). The mean wait is \(1/p\) attempts.
+
+### How neighbour swaps work on the lattice
+
+In the fcc alloy an atom can move into a vacant neighbouring site. To study the statistics of repeated moves, take a square lattice with periodic boundaries, as in [L25](../../05/L25/index.qmd#periodic-boundary-conditions). Fill every site with Cu or Ag and exchange neighbours directly. This represents net atomic transport without carrying a vacancy through the crystal. Give each atom a label so we can follow it even when two atoms of the same element exchange places.
+
+![Lattice swaps. The rings mark the selected site (a) and its neighbour (b). In (c) the atoms have exchanged places.](../../../assets/L27-lattice-attempt.svg){#fig-lattice-attempt width="95%" fig-alt="Three 6 by 6 lattices of grey Cu and blue Ag atoms. In panel a, a red ring marks one Ag atom. In panel b, a second ring marks its Cu neighbour and a double arrow joins them. In panel c, the Ag and Cu atoms have exchanged places."}
+
+Pick a site and one of its four neighbours at random. Before swapping the atoms, count the Cu–Ag contacts around them. How many would the swap create or remove? The bond between the two selected atoms stays the same, so only their six outer bonds can change.
+
+- **Same or fewer Cu–Ag contacts:** accept the swap with probability 0.5.
+- **More Cu–Ag contacts:** multiply 0.5 by \(q\) for each extra contact. With \(q=0.4\), creating two contacts gives \(p=0.5(0.4)^2=0.08\). Reversing that swap removes two contacts, so its probability is 0.5.
+
+If each extra Cu–Ag contact costs energy \(\epsilon\), the exponential rule gives \(q=\exp[-\epsilon/(k_{\mathrm B}T)]\). We use \(q=0.4\) here to see how that preference changes the alloy. The factor 0.5 slows every move by the same amount, preserving the ratio between forward and reverse probabilities. Setting \(q=1\) switches off the energy preference. Each sweep consists of \(L^2\) trials, whether accepted or rejected.
+
+An atom that crosses the right edge reappears on the left. In the picture its site number jumps, but its displacement is still just one spacing to the right. The lists `x` and `y` record each atom's position without wrapping at the boundary, so we can measure how far it travels, as we did with unwrapped coordinates in L25:
 
 ```python
 for sweep in range(n_sweeps):
@@ -209,18 +270,20 @@ for sweep in range(n_sweeps):
         i = rng.integers(N)                   # 1. a random site
         dx, dy = steps[rng.integers(4)]       # 2. one of its four neighbours
         j = neighbour(i, dx, dy)
-        if rng.random() < p:                  # 3. the hop happens with probability p
+        change = unlike_contacts_after_minus_before(i, j)
+        p = 0.5 * q ** max(0, change)
+        if rng.random() < p:
             a, b = site[i], site[j]
             site[i], site[j] = b, a           #    the two atoms exchange sites
             x[a] += dx; y[a] += dy
             x[b] -= dx; y[b] -= dy
 ```
 
-The atoms in this simulation never vibrate. Every step either moves two atoms or leaves them in place, so the arrangement changes from the first sweep onward.
+When two Ag atoms exchange sites, both labels move but the Ag pattern stays the same. We can see diffusion by following the labels. To see phase separation, we have to look at where Ag accumulates.
 
-### What the simulation measures well: diffusion
+## What moves, and what separates?
 
-Each accepted swap moves two atoms by one lattice spacing \(a\). An attempt therefore adds \(2a^2\) to the total squared displacement with probability \(p\), and a sweep of \(L^2\) attempts adds \(2pa^2\) per atom. In two dimensions the Einstein relation reads \(\langle R^2\rangle=4Dt\), so
+First check the case \(q=1\), where every swap has the same probability \(p=0.5\). Let \(a\) be the nearest-neighbour spacing. Whenever we accept an exchange, both atoms move a distance \(a\). Over \(L^2\) attempts we therefore expect \(2pL^2\) individual steps, or \(2p\) steps per atom per sweep. Successive directions have zero mean because each neighbour is equally likely. The cross terms in the squared displacement vanish **on average**, so the expected squared displacement grows by \(2pa^2\) per sweep. Comparing this slope with the two-dimensional Einstein relation, \(\langle R^2\rangle=4Dt\), gives
 
 \[
 \boxed{
@@ -231,48 +294,50 @@ D&=\frac{p\,a^2}{2}\ \text{per sweep}.
 }
 \]
 
-Run the notebook below, fit the slope of \(\langle R^2\rangle\), and compare it with \(2p\).
+Run 200 sweeps with 20% Ag and seed 374. Compare the default \(q=0.4\) with \(q=1\). The displacement plot follows the labelled atoms. The Cu–Ag contact count answers a different question: as Ag collects in clusters, fewer of its neighbours are Cu.
 
-::: {.quarto-wasm-local notebook="l27_lattice_hops.edit.py" title="Lattice Monte Carlo in pure Python: hops and diffusion" height="720" loading="lazy" fullscreen="true"}
-**Static fallback.** On a 20 × 20 lattice with 20% Ag and \(p=0.5\), 200 sweeps give a fitted slope of 0.999 \(a^2\) per sweep against the predicted \(2p=1\), so \(D=0.25\,a^2\) per sweep. Pure Python performs about half a million attempts per second. The final lattice looks as randomly mixed as the starting one.
+::: {.quarto-wasm-local notebook="l27_lattice_hops.edit.py" title="Cu–Ag neighbour swaps: motion and clustering" height="720" loading="lazy" fullscreen="true"}
+**Static fallback.** Both runs start with 244 Cu–Ag contacts out of 800 bonds. After 200 sweeps the run with \(q=0.4\) has 154 contacts. With \(q=1\) it has 268, and the fitted displacement slope is 0.999 \(a^2\) per sweep, close to the unbiased prediction of 1.
 :::
 
-The unit of time here is the sweep. Matching \(D\) per sweep to the measured diffusivity turns sweeps into seconds. With \(p=0.5\) and the copper values at 1000 K,
+### How much time does a sweep represent?
+
+A sweep counts attempts. For a rough cost estimate, take the **unbiased** walk and match its diffusivity per sweep to the pure-copper reference at 1000 K:
 
 \[
-t_{\text{sweep}}=\frac{p\,a^2/2}{D}=\frac{0.25\times(0.256\ \mathrm{nm})^2}{2.3\times10^{-15}\ \mathrm{m^2/s}}\approx7\ \mu\mathrm s.
+t_{\text{sweep}}=\frac{p\,a^2/2}{D}=\frac{0.25\times(0.256\ \mathrm{nm})^2}{2.3\times10^{-15}\ \mathrm{m^2\,s^{-1}}}\approx7\ \mu\mathrm s.
 \]
 
-A single sweep already covers more time than an atom waits for a hop, a wait that MD could not reach in a day. About 260 sweeps reach the 2 ms that would take MD a century.
+With this calibration, about 260 sweeps represent 2 ms. The contact-dependent run has different acceptance rates as clusters grow. Converting its sweeps into seconds would require rates for the alloy.
 
-### Where it struggles: the whole microstructure
-
-Look again at the lattice after the run. The Ag atoms wander but stay randomly mixed. The simulation gives no reason for Ag to prefer Ag neighbours, because the hop probability \(p\) is the same for every swap. Real Cu–Ag atoms separate because some arrangements have lower energy than others, so the probability of a swap must depend on how the swap changes the energy. That dependence is the subject of L28.
-
-The second difficulty is size. The micrographs show features a few micrometres across. Suppose we wanted a region 1 µm × 1 µm in a single atomic layer:
+How expensive would the unbiased reference calculation be at the scale of the micrographs? Take a single atomic layer, 1 µm × 1 µm:
 
 - **Sites:** \((1\ \mu\mathrm m/0.256\ \mathrm{nm})^2\approx1.5\times10^{7}\).
 - **Time for an atom to diffuse 1 µm:** \(t=L^2/(4D)\approx110\ \mathrm s\), or about \(1.5\times10^{7}\) sweeps.
 - **Attempts:** \(1.5\times10^{7}\ \text{sites}\times1.5\times10^{7}\ \text{sweeps}\approx2\times10^{14}\).
 
-At half a million attempts per second, the pure-Python loop needs about 13 years. The Monte Carlo method closed a gap of a factor of a million in time. Watching a whole microstructure form needs another large factor in the number of attempts per second, and the attempts must know about energy.
+At an illustrative half a million attempts per second, that layer would take about 13 years. The swap probabilities determine which arrangements develop. The speed of the loop determines how large a region we can follow.
 
 ## What to keep
 
-- MD follows every vibration. In a solid at 1000 K, an atom vibrates about 28 million times per hop, so one GPU day of MD does not reach a single hop.
-- Monte Carlo replaces deterministic steps by random events. Averaging over random outcomes estimates an expected value, with an error that decreases as \(1/\sqrt N\).
-- In NumPy, create one generator with a seed, `rng = np.random.default_rng(seed)`, and let an event with probability \(p\) happen when `rng.random() < p`.
-- A lattice Monte Carlo swaps neighbouring atoms one attempt at a time. Its mean-squared displacement gives \(D=pa^2/2\) per sweep in two dimensions, which converts sweeps into seconds.
-- With a constant hop probability, the alloy stays mixed, and a micrometre-scale region needs about \(10^{14}\) attempts.
+- **Time scale:** the 2 eV activation energy puts a typical hop far beyond the duration of our MD trajectory. A lattice model can count site changes without resolving vibrations.
+- **Sampling:** the average of zeros and ones estimates a probability. A large sample can still contain few of the states that matter, as we saw for the sphere and for overlapping atoms.
+- **Metropolis rule:** accept downhill moves and accept uphill moves with probability \(\exp[-\Delta U/(k_{\mathrm B}T)]\). Rejected trials leave the current state in the average.
+- **Physical test:** the unbiased swaps give \(D=pa^2/2\) per sweep in two dimensions. Agreement with that slope verifies the random walk. When swaps that add Cu–Ag contacts become less likely, the contact count drops as Ag clusters form.
 
 ## Check your understanding
 
 1. At 1000 K, how many 2 fs MD steps does an atom need, on average, before it hops once?
-2. Why does the same seed give the same Monte Carlo run? When would you want a different seed?
+2. Suppose two atoms overlap in a state drawn at random. Why does the overlap reduce the contribution of the entire state to an equilibrium average?
 3. Write one line of NumPy that decides whether an event with probability 0.3 happens.
-4. A lattice run with \(p=0.2\) gives a mean-squared displacement of \(40\,a^2\) after 100 sweeps. Is this consistent with \(2pa^2\) per sweep?
-5. Our lattice Monte Carlo moves atoms over milliseconds, yet the Ag atoms never cluster. What is missing from the hop rule?
+4. An unbiased lattice run with \(p=0.2\) gives a mean-squared displacement of \(40\,a^2\) after 100 sweeps. Is this consistent with \(2pa^2\) per sweep?
+5. With \(q=0.4\), how likely is a swap that creates four Cu–Ag contacts? What is the probability of the reverse swap?
 
-## Next
+## Monte Carlo for phase transformation
 
-[L28](../L28/index.qmd) gives each swap a probability that depends on its energy change, through the Boltzmann factor. We count how many swaps a microstructure needs, run them in parallel on a GPU at more than ten million per second, and watch Cu–Ag separate in three different ways. The pattern then becomes a composition field, which carries the simulation to real lengths and times.
+We now have the sampling method. To make it predict the phase transformation of Cu–Ag, we need two things:
+
+1. **An alloy energy model.** The Metropolis rule converts an energy change into a probability. What energy should we assign to each Cu–Ag contact, and how does temperature change the resulting phase separation?
+2. **Why is the Monte Carlo calculation still too slow for the microstructure in the SEM?** We skipped the vibrations, but diffusion across just 1 µm in a single atomic layer still takes about \(2\times10^{14}\) swap attempts. Even at half a million attempts per second, that is roughly 13 years. How can we run enough attempts to reach that scale?
+
+In [L28](../L28/index.qmd), we calculate the swap energies for the alloy, set the probabilities from temperature, and make the simulation large enough to follow the developing microstructure.

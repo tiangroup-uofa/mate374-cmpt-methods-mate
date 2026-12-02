@@ -1,6 +1,6 @@
 ---
 title: "L28 · From Monte Carlo to continuum modeling"
-subtitle: "Boltzmann swaps on a GPU, three ways a Cu–Ag alloy separates, and the composition field that reaches real lengths and times"
+subtitle: "From atomic interactions to phase transformation in a Cu–Ag alloy"
 body-classes: lecture-page
 from: markdown+tex_math_single_backslash
 bibliography: ../../../references.bib
@@ -16,7 +16,7 @@ format:
 ::: {.callout-note}
 ## Central question
 
-In L27, our lattice Monte Carlo moved Cu and Ag atoms over milliseconds, but the alloy never separated. What rule makes the swaps prefer Ag–Ag and Cu–Cu neighbours, how fast can a computer apply it, and how do we go from atoms to a model that covers micrometres and seconds?
+How do atomic interactions make a Cu–Ag alloy separate, and how can we simulate that transformation from neighbour swaps to a growing microstructure?
 :::
 
 ## Learning outcomes
@@ -29,109 +29,137 @@ By the end of this lecture, you should be able to:
 4. **Construct** a phase boundary from free-energy curves with a common tangent, and explain the role of the gradient penalty.
 5. **Describe** how averaging the lattice gives a composition field, and how the Allen–Cahn and Cahn–Hilliard equations evolve it in real units.
 
-## Swaps that know about energy
+## From a trial move to a phase transformation
 
-L27 ended with two open problems. The swap probability \(p\) was the same for every swap, so nothing made Ag atoms gather. And a region a micrometre wide needed about \(10^{14}\) attempts. We start with the first.
-
-### Bond energies on the lattice
-
-Keep the square lattice of L27, with Cu and Ag atoms on its sites. In the quasi-chemical picture of a solid solution, the energy of the alloy is the sum of its nearest-neighbour bond energies, and only the difference between unlike and like bonds matters for mixing [@porter2009phase, §1.3.4]:
-
-- **Bond types:** Cu–Cu, Ag–Ag, and Cu–Ag.
-- **Mixing energy per unlike bond:** \(\epsilon=\epsilon_{\mathrm{CuAg}}-\tfrac12(\epsilon_{\mathrm{CuCu}}+\epsilon_{\mathrm{AgAg}})\).
-- **Sign:** for Cu–Ag, \(\epsilon>0\), so every unlike bond raises the energy.
-
-With \(N_{\mathrm{CuAg}}\) unlike bonds, the energy that changes during a swap is
+In L27 we introduced the energy rule: a move to a lower-energy state is accepted, while a move to a higher-energy state has a probability that decreases exponentially. Here is the test again, applied at each step:
 
 \[
-U=\epsilon\,N_{\mathrm{CuAg}}.
+\boxed{p_{\mathrm{accept}}=\min\!\left(1,\exp\!\left[-\frac{\Delta U}{k_{\mathrm B}T}\right]\right).}
 \]
 
-![Unlike bonds (red) in two arrangements of 32 Cu and 32 Ag atoms on a periodic 8 × 8 lattice with 128 bonds. (a) Two strips. (b) A random arrangement. Bonds across the periodic boundary appear as short stubs at the edges.](../../../assets/L28-lattice-bonds.svg){#fig-lattice width="90%" fig-alt="Two square lattices of grey Cu atoms and blue Ag atoms. In panel a, Cu fills the left half and Ag the right half, and red unlike bonds appear only at the two interfaces, 16 in total. In panel b, the atoms are mixed and 64 of the 128 bonds are red."}
+![The Metropolis test from L27. Calculate the energy change of the trial move, then compare a random number with its acceptance probability.](../../../assets/L27-metropolis-rule.svg){#fig-l28-metropolis width="100%" fig-alt="Metropolis acceptance is one for downhill moves and decreases exponentially for uphill moves. Two atom diagrams show the current state and a trial displacement."}
 
-The strips have 16 unlike bonds and the random arrangement 64, so separation lowers the energy. Mixing, on the other hand, can be done in far more ways. Temperature decides between the two.
+That tells us what to do with an energy difference. But what makes one arrangement of Cu and Ag lower in energy than another? Look at an atom's neighbours. Does it favour its own element, or the other element? Those interactions determine whether a mixed alloy can lower its energy by separating.
 
-### The Boltzmann acceptance rule
+### What does the Cu–Ag potential tell us?
 
-In a material at temperature \(T\), a state with energy \(U\) occurs with probability proportional to its **Boltzmann factor** \(e^{-U/(k_{\mathrm B}T)}\). Metropolis and coworkers showed in 1953 how to make a chain of random moves visit states with exactly these probabilities [@metropolis1953equation]. For a proposed swap with energy change \(\Delta E\):
+We already have a way to calculate atomic energies: the EAM potential used for the MD run in L27 [@williams2006embedded]. Give it the atom types and positions, and it returns the energy. We can compare a mixed alloy with the same amounts of separately relaxed Cu and Ag.
+
+For Ag fraction \(c\), the **mixing energy per atom** is
 
 \[
-\boxed{
-p_{\text{accept}}=\min\!\left(1,\ e^{-\Delta E/(k_{\mathrm B}T)}\right)
-}
+\boxed{\Delta u_{\mathrm{mix}}=u_{\mathrm{alloy}}-(1-c)u_{\mathrm{Cu}}-c\,u_{\mathrm{Ag}}.}
 \]
 
-How to read the rule:
+A calculation with 256-atom periodic fcc cells gives:
 
-- **Downhill or level** (\(\Delta E\le0\)): always accept.
-- **Uphill** (\(\Delta E>0\)): accept with probability \(e^{-\Delta E/(k_{\mathrm B}T)}\), using the test \(u<p\) from L27.
-- **High temperature:** uphill swaps are accepted often, and the atoms stay mixed.
-- **Low temperature:** uphill swaps are rare, and swaps that create like bonds win.
+- **Pure Cu:** \(u_{\mathrm{Cu}}=-3.540\) eV/atom.
+- **Pure Ag:** \(u_{\mathrm{Ag}}=-2.850\) eV/atom.
+- **Random 50% Ag alloy:** \(u_{\mathrm{alloy}}=-3.120\) eV/atom after relaxing the positions and cell volume.
+- **Mixing energy:** \(-3.120-\tfrac12(-3.540-2.850)\approx+0.075\) eV/atom. Three random starting arrangements give \(+0.075\) to \(+0.080\) eV/atom.
 
-The only change to the L27 loop is that \(p\) is now computed for each swap.
+The positive mixing energy means that the mixed state costs energy relative to separate Cu and Ag at 0 K. At finite temperature, mixing also gains entropy. Whether the alloy stays mixed therefore depends on both the atomic interactions and temperature.
 
-### A worked swap
+### Three outcomes using the EAM energy
 
-- **Given:** a horizontal Cu–Ag pair. Apart from each other, the Cu atom has neighbours (Cu, Cu, Cu) and the Ag atom has neighbours (Ag, Ag, Ag). The temperature is \(k_{\mathrm B}T=0.79\epsilon\).
-- **Question:** what are \(\Delta E\) and the acceptance probability?
+Start with a random, 256-atom fcc Cu–50 at% Ag alloy. Exchange the types of two neighbouring atoms at fixed positions, and ask the EAM potential for the total energy before and after the trial. Here \(p\) is the acceptance probability and \(r\) is a random number drawn uniformly between 0 and 1. Accept the trial when \(r<p\). At \(T=1000\) K, \(k_{\mathrm B}T=0.08617\) eV:
 
-The bond between the two atoms is unlike before and after the swap, so it drops out. Before the swap, both atoms sit among their own kind, with no unlike outside bonds. After the swap, the Ag atom sits among three Cu atoms and the Cu atom among three Ag atoms, which makes six unlike bonds:
+- **Energy down:** the EAM energy changes from \(-787.1898\) to \(-787.2413\) eV. Thus \(\Delta U=-0.0515\) eV and \(p=1\).
+- **Energy up, accepted:** another pair gives \(\Delta U=+0.06715\) eV. Then \(p=\exp(-0.06715/0.08617)=0.459\). A draw \(r=0.20\) accepts this trial.
+- **The same energy increase, rejected:** a draw \(r=0.80\) rejects the trial, leaving the current state unchanged.
+
+![Swap decisions calculated with the Cu–Ag EAM potential at 1000 K. Each picture shows one (001) layer; the displayed energies include all 256 atoms in the periodic cell. Red rings mark the exchanged atoms.](../../../assets/L28-three-swap-outcomes.svg){#fig-l28-swap-outcomes width="100%" fig-alt="EAM calculations give a downhill swap of minus 0.0515 eV and an uphill swap of plus 0.06715 eV. Their acceptance probabilities at 1000 K are one and 0.459. The uphill trial is accepted for a draw of 0.20 and rejected for 0.80."}
+
+Repeated trials sample the alloy's states with their Boltzmann probabilities [@metropolis1953equation]. A rejected trial still counts: the alloy remains in its current state for that step. The number of Cu and Ag atoms stays fixed throughout.
+
+### Like and unlike neighbours
+
+To see how those interactions affect each swap, keep the square lattice from L27 and assign an energy to each nearest-neighbour bond. There are three types: Cu–Cu, Ag–Ag, and Cu–Ag. The energy penalty for an unlike bond is [@porter2009phase, §1.3.4]
 
 \[
-\Delta E=6\epsilon,\qquad p_{\text{accept}}=e^{-6/0.79}\approx5\times10^{-4}.
+\boxed{\epsilon=\epsilon_{\mathrm{CuAg}}-\tfrac12(\epsilon_{\mathrm{CuCu}}+\epsilon_{\mathrm{AgAg}}).}
 \]
 
-The reverse swap has \(\Delta E=-6\epsilon\) and is always accepted. Ag atoms that meet therefore tend to stay together. The calculation reads only the six outside neighbours, so its cost does not depend on the size of the lattice.
+- **\(\epsilon>0\):** like neighbours are energetically favoured. Grouping Cu with Cu and Ag with Ag reduces the number of unlike bonds.
+- **\(\epsilon<0\):** unlike neighbours are energetically favoured. Cu–Ag contacts lower the energy.
 
-The pure-Python loop of L27 needs only this one change. Run it below and compare a temperature below \(T_c\) with one above.
+The EAM energy includes the surrounding atoms, so it cannot be reduced to three fixed bond energies exactly. Here we use an effective bond penalty to retain the energetic preference for separation. In a random 50% alloy on a square lattice, there is one unlike bond per atom on average. Matching its mixing energy to the EAM calculation gives \(\epsilon\approx78\) meV for our demonstration.
 
-::: {.quarto-wasm-local notebook="l28_boltzmann_swaps.edit.py" title="L27's lattice loop with the Boltzmann rule" height="640" loading="lazy" fullscreen="true"}
-**Static fallback.** On a 32 × 32 lattice with 50% Ag, 100 sweeps at \(0.7\,T_c\) bring the unlike-bond fraction from 0.50 down to about 0.21, and Ag-rich domains appear. At \(1.5\,T_c\) it settles near 0.35 and the lattice stays mixed. Pure Python performs about 400,000 attempts per second.
+![The same numbers of Cu and Ag atoms in two arrangements. Red bonds join unlike neighbours. Separating the atoms reduces the number of costly Cu–Ag bonds.](../../../assets/L28-lattice-bonds.svg){#fig-lattice width="90%" fig-alt="Two periodic square lattices contain 32 Cu and 32 Ag atoms. Two separated strips have 16 unlike bonds, while the random arrangement has 64."}
+
+If \(N_{\mathrm{CuAg}}\) counts the unlike bonds, the energy that changes during a swap is \(U=\epsilon N_{\mathrm{CuAg}}\). To calculate \(\Delta U\), count how many unlike bonds the swap creates or removes. The bond between the two selected atoms stays unlike, so only their six outside bonds can change.
+
+For this square lattice, a swap can increase the energy by only \(2\epsilon\), \(4\epsilon\), or \(6\epsilon\). At a chosen temperature we calculate three probabilities once,
+
+\[
+\boxed{p_2=e^{-2\epsilon/(k_{\mathrm B}T)},\qquad
+p_4=e^{-4\epsilon/(k_{\mathrm B}T)},\qquad
+p_6=e^{-6\epsilon/(k_{\mathrm B}T)}.}
+\]
+
+Every swap then reuses the appropriate value. Downhill and level moves have probability 1. The simulation uses these energy-dependent probabilities throughout.
+
+## Phase separation on the GPU
+
+The difficulty is the number of attempts. A square atomic layer 1 µm across contains about \(1.5\times10^7\) sites. Following it for \(10^5\) sweeps requires about \(3\times10^{12}\) attempts, roughly two months at half a million attempts per second.
+
+We can apply the same local rule to many pairs at once. Each pair reads its neighbours, checks the energy change, and accepts or rejects its swap. This is a **cellular automaton**: a lattice whose sites change according to local rules [@wolfram1983statistical]. We separate the pairs into groups so that simultaneous swaps cannot change the neighbours another pair is reading.
+
+The GPU performs those independent trials in parallel. The notebook below runs in the browser using WebGL. Blue atoms are Ag and grey atoms are Cu.
+
+- **Start with 20% Ag at \(T/T_c=0.7\).** Watch the Ag-rich regions form and grow. The reference \(T_c\) is the highest separation temperature of this lattice model.
+- **Raise the temperature to \(T/T_c=1.3\) without restarting.** Uphill swaps become more likely. Watch what happens to the Ag-rich regions.
+- **Restart with 3% Ag at \(T/T_c=0.7\).** Compare how long it takes for a persistent particle to appear.
+- **Read the Cu–Ag bond fraction.** A decrease means that more atoms have neighbours of their own kind. The composition stays fixed.
+
+::: {.quarto-wasm-local notebook="l28_alloy_gpu.edit.py" view="app" title="Cu–Ag phase transformation: temperature, composition and swaps" height="1000" loading="eager" fullscreen="true"}
+**Static fallback.** Below \(T_c\), Ag-rich regions form and grow. Above \(T_c\), the alloy remains mixed. At \(T/T_c=0.7\), the Cu-rich phase approaches about 1% Ag in this square-lattice model. The sequences below show the patterns over 100,000 sweeps.
 :::
 
-![Pairs proposed together in one parallel pass (red outlines) on a periodic 8 × 8 lattice. (a) The six shaded sites are the neighbours read by one pair, and no other pair in the pass writes to them. (b) A different pass, shifted by two columns and one row.](../../../assets/L28-pair-sets.svg){#fig-pair-sets width="85%" fig-alt="Two 8 by 8 grids of grey dots. In panel a, red rounded outlines enclose horizontal pairs in columns 0 to 1 and 4 to 5 of every second row, and six grey squares mark the neighbours of one pair. Panel b shows the same pattern shifted by two columns and one row."}
+The display uses sweeps to count attempts, not a fitted physical clock. Here one sweep is \(2L^2\) attempts, one per bond on average. The acceptance probabilities give the equilibrium sampling rule. Physical diffusion rates also require a model for activation barriers and attempt frequencies.
 
-## How many swaps, and how fast?
+::: {.callout-note collapse="true"}
+## Independent swap groups and the serial-loop comparison
 
-Each swap is cheap, but a microstructure needs a great many. Take a single atomic layer 1 µm across:
+A horizontal pair in columns \(j\) and \(j+1\) reads sites in columns \(j-1\) to \(j+2\). Pairs spaced every fourth column and every second row can therefore be updated together without interfering. Four column offsets, two row offsets, and two directions give 16 possible groups.
 
-- **Sites:** about \(1.5\times10^{7}\), so one sweep is \(3\times10^{7}\) attempts, one per bond.
-- **Sweeps:** the patterns below take \(10^4\) to \(10^5\) sweeps to coarsen.
-- **Attempts:** up to \(3\times10^{12}\).
+![Pairs updated in the same pass. The shaded sites are the neighbours read by one pair. The second panel shows another group.](../../../assets/L28-pair-sets.svg){#fig-pair-sets width="85%" fig-alt="Two square grids show non-touching horizontal pairs, spaced four columns and two rows apart. Shaded sites mark the six neighbours read by a pair."}
 
-The pure-Python loop of L27 managed about half a million attempts per second, which gives two months for this layer. This is the Buffon problem of [L04](../../01/L04/index.qmd) again: a short calculation repeated trillions of times. In L04, we used NumPy arrays, compiled loops, many cores, and a GPU.
+The GPU chooses a group at random for each pass, with replacement. Sixteen passes make a sweep, so each bond is tried once on average. Repeating the groups in a fixed order can introduce directional motion. Random selection avoids that imposed ordering.
 
-There is one difference. Buffon's needles are independent, so a million workers can each throw their own. Two swaps that share a site, or that read a site the other one changes, are not independent. If both compute \(\Delta E\) from the old arrangement and then write their results, the atom counts may not add up, and the Boltzmann probabilities are lost.
+The serial and parallel codes should give the same equilibrium averages, even though they visit different sequences of states.
 
-The solution is to update only pairs that cannot interfere, as in @fig-pair-sets. A horizontal pair in columns \(j\) and \(j+1\) reads columns \(j-1\) to \(j+2\). Pairs in every fourth column and every second row are therefore independent, and all of them can be updated at the same moment. Four column offsets, two row offsets, and two directions give 16 such sets, and the 16 passes together make one sweep. Each pass is a single array operation, which suits NumPy and a GPU.
-
-The 16 sets must be chosen in random order. A fixed order works like a conveyor belt: a lone Ag atom can be carried one site further in every pass and cross the lattice in a single sweep. We measured this by following isolated Ag atoms for 1,000 sweeps. With a fixed order, their mean-squared displacement reached about \(10^7\,a^2\). With a random order, it reached about \(2.7\times10^3\,a^2\), close to an ordinary random walk. The Boltzmann averages were correct in both cases, but only the random order gives sensible kinetics.
-
-::: {.quarto-wasm-local notebook="l28_serial_vs_parallel.edit.py" title="Serial swaps and parallel pair sets on the same alloy" height="720" loading="lazy" fullscreen="true"}
-**Static fallback.** On a 32 × 32 lattice, the serial loop and the pair-set update give the same unlike-bond fraction within their uncertainties: about 0.31 at \(k_{\mathrm B}T=1.6\epsilon\) and 0.44 at \(4\epsilon\). On a 128 × 128 lattice, the NumPy pair-set sweep is about 16 times faster than the Python loop.
+::: {.quarto-wasm-local notebook="l28_serial_vs_parallel.edit.py" title="Serial and parallel swaps: compare equilibrium averages" height="720" loading="lazy" fullscreen="true"}
+**Static fallback.** On a 32 × 32 lattice, both methods give an unlike-bond fraction of about 0.31 at \(k_{\mathrm B}T=1.6\epsilon\) and 0.44 at \(4\epsilon\). On a 128 × 128 lattice, the NumPy version is about 16 times faster than the Python loop.
 :::
 
-Before trusting a faster code, we compare its averages with those of the slower one, as we did for the Buffon versions in L04. The two codes visit the pairs in different orders, so their arrangements differ, but their averages agree.
-
-### Swaps on the GPU
-
-The notebook below runs the same pair-set rule as a WebGL shader in the browser. Each pixel of a texture holds one site, and the arrangement stays in GPU memory. The controls set the temperature as a fraction of the separation temperature \(T_c\) and the Ag fraction, and a small phase diagram marks where the chosen alloy sits. The idea follows the liquid–vapour lattice demonstration by Vilas Winstein ([original demo](https://vilas.us/simulations/liquidvapor/)), adapted so that atoms exchange with each other and the composition stays fixed.
-
-::: {.quarto-wasm-local notebook="l28_alloy_gpu.edit.py" view="app" title="Cu–Ag swaps on the GPU (WebGL)" height="820" loading="lazy" fullscreen="true"}
-**Static fallback.** A test browser without a graphics card performed about 15 million attempts per second on a 256 × 256 lattice, about 30 times the Python loop of L27. A graphics card is typically much faster. At \(T/T_c=0.7\), the Cu-rich matrix approaches the exact equilibrium value of 1.0% Ag, which the runs in @fig-regimes reach by 100,000 sweeps.
+The browser implementation follows the lattice demonstration by Vilas Winstein ([original demo](https://vilas.us/simulations/liquidvapor/)), adapted to exchange atoms at fixed composition.
 :::
 
-### Converting sweeps to seconds
+::: {.callout-note collapse="true"}
+## The serial Metropolis loop
 
-As in L27, we turn sweeps into seconds by matching diffusion. A lone Ag atom in this rule has a mean-squared displacement of about \(3.1\,a^2\) per sweep, so \(D\approx0.78\,a^2\) per sweep in two dimensions. Matching this to the copper self-diffusion coefficient at 1000 K, \(2.3\times10^{-15}\ \mathrm{m^2/s}\), gives
+This smaller notebook applies the same energy test to one pair at a time. It exposes the loop used to check the parallel simulation.
+
+::: {.quarto-wasm-local notebook="l28_boltzmann_swaps.edit.py" title="Cu–Ag swaps, one pair at a time" height="640" loading="lazy" fullscreen="true"}
+**Static fallback.** At 50% Ag and \(0.7T_c\), Ag-rich regions appear. At \(1.5T_c\), the lattice remains mixed.
+:::
+:::
+
+::: {.callout-note collapse="true"}
+## Diffusion calibration for the time labels below
+
+For the parallel rule, a lone Ag atom has a measured mean-squared displacement of about \(3.1a^2\) per sweep. In two dimensions this gives \(D\approx0.78a^2\) per sweep. Matching it to the copper self-diffusion coefficient at 1000 K gives
 
 \[
-t_{\text{sweep}}=\frac{0.78\,(0.256\ \mathrm{nm})^2}{2.3\times10^{-15}\ \mathrm{m^2/s}}\approx22\ \mu\mathrm s.
+t_{\mathrm{sweep}}=\frac{0.78(0.256\ \mathrm{nm})^2}{2.3\times10^{-15}\ \mathrm{m^2/s}}
+\approx22\ \mu\mathrm s.
 \]
 
-This conversion is approximate. Real atoms move through vacancies, and their diffusivity changes with the local composition. It gives the order of magnitude, which is what we need to compare with experiment.
+The following animations use this reference conversion to label their time axes. Real diffusivity depends on temperature, composition and vacancy motion, so these labels give an illustrative scale rather than calibrated Cu–Ag transformation times.
+:::
 
-## Three ways the alloy separates
+## Three outcomes: particles, interconnected regions, or a mixture
 
 We now run the GPU rule on a 256 × 256 lattice, about 65 nm across, from a random start. The temperature is written as \(T/T_c\), where \(T_c\) is the highest temperature at which the lattice can hold two phases. For this lattice, \(k_{\mathrm B}T_c=\epsilon/\ln(1+\sqrt2)\approx1.13\epsilon\) exactly [@onsager1944crystal].
 
@@ -293,7 +321,7 @@ Each step up the table gives up detail to gain length and time. The field model 
 ## What to keep
 
 - A swap is accepted with probability \(\min(1,e^{-\Delta E/(k_{\mathrm B}T)})\), and \(\Delta E\) needs only the six neighbouring bonds.
-- Parallel swaps must not share neighbours, and the pair sets must be visited in random order to keep the kinetics right.
+- Parallel swaps must not change a site that another simultaneous swap reads. Choose the swap groups randomly to avoid directional bias.
 - Near the phase boundary, the alloy separates by nucleation. Deep inside it, every fluctuation grows by spinodal decomposition. Above \(T_c\), the alloy stays mixed.
 - A phase diagram comes from common tangents to free-energy curves. A gradient penalty adds the cost of interfaces.
 - Averaging the lattice gives a composition field. Cahn–Hilliard evolves it with conserved composition, in real lengths and times.

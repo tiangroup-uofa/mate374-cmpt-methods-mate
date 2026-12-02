@@ -30,6 +30,8 @@ FIGURE_SCRIPTS = (
     "l21_figures.py",
     "l22_figures.py",
     "l23_figures.py",
+    "l27_opening_figures.py",
+    "l27_md_msd.py",
     "s04_figures.py",
     "s06_figures.py",
     "../activities/a2_q3_figures.py",
