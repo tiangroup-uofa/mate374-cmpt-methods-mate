@@ -126,10 +126,12 @@ def export_png(svg_path, width_mm):
             ],
             check=True, capture_output=True, timeout=60,
         )
-    subprocess.run(
-        ["convert", str(png), "-units", "PixelsPerInch", "-density", "300", str(png)],
-        check=True,
-    )
+    # Pillow is already a project dependency. Write PNG resolution metadata
+    # without requiring ImageMagick in CI.
+    from PIL import Image
+
+    with Image.open(png) as image:
+        image.save(png, dpi=(300, 300))
     return png
 
 
