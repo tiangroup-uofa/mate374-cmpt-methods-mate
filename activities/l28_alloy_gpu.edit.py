@@ -63,7 +63,7 @@ precision highp float;
 precision highp int;
 uniform sampler2D S;
 uniform int N, axis, a, b;
-uniform float kT;
+uniform vec3 acceptP;  // probabilities for +2, +4 and +6 unlike bonds
 uniform uint seed;
 out vec4 o;
 float at(ivec2 q) { return texelFetch(S, (q + N) % N, 0).r; }
@@ -92,7 +92,8 @@ void main() {
   float after  = abs(n1 - vq) + abs(n2 - vq) + abs(n3 - vq) + abs(m1 - vp) + abs(m2 - vp) + abs(m3 - vp);
   float dE = after - before;                           // change in unlike bonds (units of epsilon)
   float u = float(pcg(pcg(uint(P.x) + uint(N) * uint(P.y)) ^ seed)) / 4294967296.0;
-  bool accept = dE <= 0.0 || u < exp(-dE / kT);
+  float p = dE < 3.0 ? acceptP.x : (dE < 5.0 ? acceptP.y : acceptP.z);
+  bool accept = dE <= 0.0 || u < p;
   o = vec4(accept ? (isP ? vq : vp) : v, 0.0, 0.0, 1.0);
 }`;
 
@@ -137,12 +138,13 @@ function render({ model, el }) {
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  for (const n of ["S", "N", "axis", "a", "b", "kT", "seed"]) U[n] = gl.getUniformLocation(step, n);
+  for (const n of ["S", "N", "axis", "a", "b", "acceptP", "seed"]) U[n] = gl.getUniformLocation(step, n);
   const showS = gl.getUniformLocation(show, "S");
 
   let N = 0, tex = [], fbo = [], src = 0, sweeps = 0, raf = 0, alive = true;
   let perFrame = 1, lastFrame = performance.now(), lastMeasure = 0, t0 = 0, sweeps0 = 0;
   let pixels = null, label = null, stack = null;
+  let lastKT = null, probabilities = [1, 1, 1];
 
   function texture(data) {
     const t = gl.createTexture();
@@ -182,10 +184,15 @@ function render({ model, el }) {
     gl.useProgram(step);
     gl.viewport(0, 0, N, N);
     gl.uniform1i(U.N, N);
-    gl.uniform1f(U.kT, model.get("kT"));
+    const kT = model.get("kT");
+    if (kT !== lastKT) {
+      probabilities = [2, 4, 6].map(dE => Math.exp(-dE / kT));
+      lastKT = kT;
+    }
+    gl.uniform3f(U.acceptP, ...probabilities);
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(U.S, 0);
-    // Choose the 16 pair sets in random order. A fixed order would carry an
+    // Choose among the 16 pair sets at random, with replacement. A fixed order would carry an
     // isolated atom across the lattice like a conveyor belt.
     for (let k = 0; k < 16; k++) {
           const r = Math.floor(Math.random() * 16);
@@ -236,9 +243,9 @@ function render({ model, el }) {
     t0 = now; sweeps0 = sweeps;
     readout.innerHTML =
       "<b>" + sweeps.toLocaleString() + "</b> sweeps · " + Math.round(rate).toLocaleString() + " sweeps/s" +
-      "<br>unlike-bond fraction <b>" + (unlike / (2 * M)).toFixed(3) + "</b>" +
+      "<br>Cu–Ag bond fraction <b>" + (unlike / (2 * M)).toFixed(3) + "</b>" +
       " · particles ≥ 20 sites <b>" + large + "</b> (largest " + largest + ")" +
-      " · minority fraction in the matrix <b>" + matrix.toFixed(3) + "</b>";
+      " · Ag fraction outside large clusters <b>" + matrix.toFixed(3) + "</b>";
   }
 
   function draw() {
@@ -288,11 +295,11 @@ export default { render };
 @app.cell(hide_code=True)
 def _(mo):
     PRESETS = {
-        "Deep quench, c = 0.20": (0.70, 0.20),
-        "Nucleation, c = 0.03": (0.70, 0.03),
-        "Mixed above Tc, c = 0.20": (1.30, 0.20),
+        "20% Ag, below Tc": (0.70, 0.20),
+        "3% Ag, below Tc": (0.70, 0.03),
+        "20% Ag, above Tc": (1.30, 0.20),
     }
-    preset = mo.ui.dropdown(options=list(PRESETS), value="Deep quench, c = 0.20", label="Start from")
+    preset = mo.ui.dropdown(options=list(PRESETS), value="20% Ag, below Tc", label="Start from")
     return PRESETS, preset
 
 
@@ -300,9 +307,9 @@ def _(mo):
 def _(PRESETS, mo, preset):
     _t, _c = PRESETS[preset.value]
     t_slider = mo.ui.slider(0.40, 1.60, step=0.01, value=_t, label="T / Tc", show_value=True)
-    c_slider = mo.ui.slider(0.02, 0.50, step=0.01, value=_c, label="B fraction", show_value=True)
+    c_slider = mo.ui.slider(0.02, 0.50, step=0.01, value=_c, label="Ag fraction", show_value=True)
     size = mo.ui.dropdown(options=["128", "256", "512"], value="256", label="lattice")
-    eps = mo.ui.dropdown(options=["25", "50", "100"], value="50", label="ε (meV)")
+    eps = mo.ui.dropdown(options=["25", "50", "78", "100"], value="78", label="ε (meV)")
     restart = mo.ui.button(label="restart from random", value=0, on_click=lambda v: v + 1)
     running = mo.ui.switch(value=True, label="run")
     return c_slider, eps, restart, running, size, t_slider
@@ -342,7 +349,7 @@ def _(KTC, K_B, c_boundary, c_slider, eps, mo, np, plt, t_slider):
     ax.plot([c_slider.value], [t_slider.value], "o", color="#d62728", ms=7, zorder=3)
     ax.text(0.5, 0.62, "two phases", ha="center", fontsize=9)
     ax.text(0.5, 1.35, "one mixed phase", ha="center", fontsize=9)
-    ax.set(xlim=(0, 1), ylim=(0.4, 1.6), xlabel="B fraction", ylabel="T / Tc")
+    ax.set(xlim=(0, 1), ylim=(0.4, 1.6), xlabel="Ag fraction", ylabel="T / Tc")
     ax.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
     _tc_K = KTC * float(eps.value) * 1e-3 / K_B
@@ -350,15 +357,13 @@ def _(KTC, K_B, c_boundary, c_slider, eps, mo, np, plt, t_slider):
     if t_slider.value < 1:
         _ceq = float(c_boundary(t_slider.value))
         _where = "inside the two-phase region" if _ceq < c_slider.value < 1 - _ceq else "in the one-phase region"
-        _eq = f"Equilibrium phases: {_ceq:.3f} and {1 - _ceq:.3f} B. The point is {_where}."
+        _eq = f"Equilibrium phases: {_ceq:.3f} and {1 - _ceq:.3f} Ag. The point is {_where}."
     else:
         _eq = "Above Tc the equilibrium state is one mixed phase at every composition."
     phase_panel = mo.hstack([
         fig,
         mo.md(f"k*T*/ε = {KTC * t_slider.value:.3f} · with ε = {eps.value} meV, "
-              f"*T*c = {_tc_K:.0f} K and *T* = {_T_K:.0f} K  \n{_eq}  \n"
-              f"Time: matching tracer diffusion to Cu at 1000 K gives about 22 µs per sweep, "
-              f"so 10,000 sweeps ≈ 0.2 s."),
+              f"*T*c = {_tc_K:.0f} K and *T* = {_T_K:.0f} K  \n{_eq}"),
     ], widths=[1, 1.4], align="center", gap=1)
     plt.close(fig)
     return (phase_panel,)

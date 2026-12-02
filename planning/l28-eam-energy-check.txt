@@ -1,0 +1,55 @@
+Checked with LAMMPS version 20250722. Potential header: Williams et al., MSMSE 14, 817-833 (2006), NIST setfl conversion 4 February 2009. 256-atom periodic fcc cells, exact 50% Ag assigned by Python random.Random seed. Coordinates and isotropic box relaxed toward zero pressure at 0 K. Residual alloy pressures below 9 bar. Pure phases separately relaxed. No finite-temperature entropy, interfaces, or coherent-strain constraint included. Values support an energetic tendency to separate, not a full phase diagram. GPU square-lattice epsilon is an illustrative effective parameter, not an EAM pair energy or a fitted kinetic barrier.
+
+Reproduce with scripts/l28_eam_energy_check.py and a path to the potential, using a Python environment with LAMMPS installed.
+
+[
+  {
+    "c": 0,
+    "seed": 374,
+    "atoms": 256,
+    "energy_eV_atom": -3.539999968687131,
+    "volume_A3_atom": 11.810408620165925,
+    "pressure_bar": -1.4607842611575505e-05
+  },
+  {
+    "c": 1,
+    "seed": 374,
+    "atoms": 256,
+    "energy_eV_atom": -2.8499999747216465,
+    "volume_A3_atom": 17.104484083125005,
+    "pressure_bar": -0.0005012203172753907
+  },
+  {
+    "c": 0.5,
+    "seed": 374,
+    "atoms": 256,
+    "energy_eV_atom": -3.120440454762434,
+    "volume_A3_atom": 14.617155422009784,
+    "pressure_bar": 7.341316222170432,
+    "mixing_eV_atom": 0.07455951694195484
+  },
+  {
+    "c": 0.5,
+    "seed": 375,
+    "atoms": 256,
+    "energy_eV_atom": -3.114512863756028,
+    "volume_A3_atom": 14.636162813156465,
+    "pressure_bar": 6.457780505224682,
+    "mixing_eV_atom": 0.08048710794836067
+  },
+  {
+    "c": 0.5,
+    "seed": 376,
+    "atoms": 256,
+    "energy_eV_atom": -3.1158503971069234,
+    "volume_A3_atom": 14.642371932433148,
+    "pressure_bar": 8.097282009731755,
+    "mixing_eV_atom": 0.0791495745974653
+  }
+]
+
+Swap figure correction:
+assets/L28-three-swap-outcomes.svg now uses full EAM total energy differences, calculated by scripts/l28_eam_swap_figure.py, with results in data/l28/eam_swap_examples.json.
+256-atom fcc periodic cube (4 conventional cells per side), lattice parameter 3.8525 A, exactly 128 Ag atoms chosen with Python random seed 374. This trial illustration uses fixed, unrelaxed positions and is distinct from the relaxed mixing-energy calculation above. One z=0 (001) layer is drawn, but the full three-dimensional cell is included in each energy.
+Example pairs were selected from opposite-type nearest neighbours in that layer to illustrate a negative and positive energy change. The example draws 0.20 and 0.80 illustrate the two possible decisions; they are not fitted probabilities.
+No bond-count surrogate is used in this figure. The subsequent GPU simulation remains the explicitly described square-lattice effective-bond model.

@@ -172,40 +172,69 @@ In [Unit 1](../../01/L02/index.qmd#return-to-buffons-needle), we found that the 
 
 ### What if the sphere has ten dimensions?
 
-Suppose the radius is still 1, but each point has \(N\) coordinates. How would you calculate the volume inside the sphere? The circle gives us two choices: integrate over all possible positions, or throw points and count.
+![Five grid points along each axis give \(5^2\) points in 2D and \(5^3\) in 3D. In \(N\) dimensions, the grid has \(m^N\) points.](../../../assets/L27-sphere-grids.svg){#fig-l27-sphere-grids width="100%" fig-alt="A circle on a square grid, a sphere in a cubic grid, and an arrow to N dimensions. Each drawn axis has five grid points."}
 
-**Integration on a grid.** In two dimensions, we could integrate the vertical width of the disk, \(2\sqrt{1-x^2}\), from \(-1\) to \(1\). In \(N\) dimensions we can write the volume as \(N\) nested integrals over a box. The integrand \(I\) is 1 inside the sphere and 0 outside:
+Let's compare two methods: integration on a grid or running Monte Carlo?
 
-\[
-V_N=\int_{-1}^{1}\cdots\int_{-1}^{1}
- I(x_1^2+x_2^2+\cdots+x_N^2\le 1)\,dx_1\cdots dx_N .
-\]
+- **Integration on a grid:** Put \(m\) points along each axis. At each point, the function is 1 inside the sphere and 0 outside. Apply Simpson's weights and sum over all \(m^N\) points.
+- **Monte Carlo:** Draw \(n\) points uniformly in the box. If \(H\) fall inside the sphere, multiply the fraction \(H/n\) by the box volume \(2^N\).
 
-**Grid rule of thumb:** Choose \(m\) points along each axis of an \(N\)-dimensional box. That gives \(m^N\) points in total, so estimating the volume by grid integration takes \(m^N\) evaluations. We can use \(1/m^4\) as a rough benchmark for Simpson’s rule, but the jump from 1 to 0 at the sphere’s surface means the error may decrease more slowly.
+The comparison shows two main points:
 
-**Random throws in the same box.** For each point, draw the \(N\) coordinates independently and uniformly between \(-1\) and \(1\). If the distance from the origin is at most 1, record a hit. The box has volume \(2^N\), so if \(H\) of the \(M\) throws land inside the sphere, our estimate is
+1. **Monte Carlo's error decreases at the same rate in every dimension:** \(O(1/\sqrt n)\). The curves have the same slope, though their error levels differ.
+2. **Grid integration requires an astronomical number of points as the dimension increases.** With \(m\) points per axis, the total is \(m^N\). Here the Simpson grids grow from hundreds of points in 2D to billions in 10D.
 
-\[
-\boxed{\widehat V_N=2^N\,\frac{H}{M}.}
-\]
+![Monte Carlo errors from repeated runs. The right column gives the smallest tested Simpson grid with error no greater than the endpoint of each curve.](../../../assets/L27-sphere-convergence.svg){#fig-l27-sphere-convergence width="100%" fig-alt="Three Monte Carlo error curves follow a slope of minus one half. The matching Simpson grids contain 5.29 times 10 squared points in 2D, 4.83 times 10 to the sixth in 6D, and 3.49 times 10 to the ninth in 10D."}
 
-We use NumPy’s pseudorandom generator to draw points in a loop. Each time, we count the point if `np.linalg.norm(point) <= 1`.
+Change the number of throws in the notebook to extend the curves.
 
-::: {.quarto-wasm-local notebook="l27_sphere_volume.edit.py" title="How much of the box lies inside the unit sphere?" height="500" loading="lazy" fullscreen="true"}
-**Static fallback.** In two dimensions, seed 374 gives 7,897 hits in 10,000 throws. Multiplying the hit fraction by 4 gives an area of 3.1588. In ten dimensions the sphere occupies only about 0.25% of the box, so the same number of throws gives about 25 hits on average.
+::: {.quarto-wasm-local notebook="l27_sphere_volume.edit.py" title="Sphere volume: convergence and grid size" height="760" loading="lazy" fullscreen="true"}
+**Static fallback.** With seed 374 and 10,000 throws per run, the relative RMS errors are 0.54%, 3.48% and 21.0% in 2D, 6D and 10D. The corresponding Simpson grids contain 529, 4,826,809 and 3,486,784,401 points.
 :::
 
-In ten dimensions, 10,000 throws give about 25 hits. Five hits more or fewer would change the volume estimate by 20%. We can afford to draw points without laying down a grid, but most of those points tell us only that we missed. Now suppose a point specifies the positions of *all the atoms in a crystal*. Which draws would tell us anything about that crystal?
+## The same idea applies to atomistic simulations
 
-## Which atomic configurations should we sample?
+Take a cubic array with 64 atoms along each direction:
 
-To describe the **configuration** of our crystal, we need the positions of all 32,000 atoms. With three coordinates per atom, that makes 96,000 numbers. Suppose we draw them independently and uniformly, just as we did for points in the sphere experiment. Two atoms can land almost on top of each other, as in @fig-l27-trial. Pushing atoms this close costs a large repulsive energy. At solid densities these overlaps give many randomly drawn configurations such high energies that we would rarely observe them in the crystal.
+- **Number of atoms:** \(64\times64\times64=64^3=262{,}144\).
+- **Two choices per atom:** displace it a small distance to the left or to the right.
+- **Number of possible states:** \(2\times2\times\cdots\times2=2^{64^3}\), with one factor of 2 for each atom.
 
-![**(a)** Independent positions can place two atoms too close together. **(b)** Starting from an existing configuration, displace the highlighted atom while its neighbours stay in place.](../../../assets/L27-overlap-local-trial.png){#fig-l27-trial width="86%" fig-alt="Left: two overlapping spheres. Right: an arrow connects two positions of one highlighted atom among six fixed neighbours."}
+A **state** specifies the positions of all the atoms. Even with just two positions available to each atom, we cannot enumerate all the states. Monte Carlo lets us sample them instead.
 
-How much does the overlap matter? Compare two configurations at the same temperature and volume. If their energies differ by \(\Delta U\), the equilibrium weight of the higher-energy configuration relative to the lower is \(\exp[-\Delta U/(k_{\mathrm B}T)]\). If the overlap costs \(10k_{\mathrm B}T\), that weight is \(e^{-10}\), about one part in 22,000. Sampling the two equally often and weighting the measurements afterwards would spend half our effort on a configuration that contributes almost nothing. **Importance sampling** concentrates the draws on configurations that carry appreciable weight. To do that for an alloy we will eventually need to know which arrangements it favours.
+Which states should we sample? If we draw every atom's position independently throughout the box, two atoms can land almost on top of each other, as in @fig-l27-trial. Their repulsive energy is large, so such states carry very little equilibrium weight.
 
-Instead of drawing all 96,000 coordinates again, start from the arrangement in @fig-l27-trial (b). The arrow shows where we **propose** to move the highlighted atom. Its neighbours stay where they are. We still have to decide whether to accept the move. For the Cu–Ag crystal we know the lattice sites, so we can dispense with the continuous coordinates altogether. Our configuration will say **which atom occupies each site**. Our proposal will exchange two neighbours. That choice preserves the number of Ag atoms and excludes overlaps by construction. It still leaves a physical question: how probable should the exchange be?
+![**(a)** Independent positions can place two atoms too close together. **(b)** Starting from an existing state, displace the highlighted atom while its neighbours stay in place.](../../../assets/L27-overlap-local-trial.png){#fig-l27-trial width="86%" fig-alt="Left: two overlapping spheres. Right: an arrow connects two positions of one highlighted atom among six fixed neighbours."}
+
+### Metropolis sampling
+
+At temperature \(T\), the probability of a state depends on its energy \(U\) through the **Boltzmann factor**:
+
+\[
+\boxed{P(\text{state})\propto \exp\!\left(-\frac{U}{k_{\mathrm B}T}\right).}
+\]
+
+A state whose energy is \(10k_{\mathrm B}T\) higher has only \(e^{-10}\), about one part in 22,000, of the probability. **Importance sampling** draws the low-energy states more often, so they contribute more often to the average.
+
+The **Metropolis method** builds this sampling into a sequence of trial moves [@metropolis1953equation]. Start from the current state, move an atom, and calculate the energy change \(\Delta U=U_{\text{trial}}-U_{\text{current}}\). Choose trial moves so that proposing a move and its reverse are equally likely. Then use the acceptance rule
+
+\[
+\boxed{p_{\text{accept}}=
+\begin{cases}
+1, & \Delta U\le0,\\
+\exp[-\Delta U/(k_{\mathrm B}T)], & \Delta U>0.
+\end{cases}}
+\]
+
+- **Lower or equal energy:** accept the trial state.
+- **Higher energy:** draw \(r\) uniformly between 0 and 1. Accept if \(r<p_{\text{accept}}\).
+- **Rejected move:** keep the current state and count it again in the average.
+
+![The Metropolis test. A random number below the curve accepts the move. The two boxes show an atom’s proposed displacement from the current state to the trial state.](../../../assets/L27-metropolis-rule.svg){#fig-l27-metropolis width="100%" fig-alt="Left: acceptance is one for downhill moves and decreases exponentially for uphill moves, with example accepted and rejected random numbers. Right: two boxes show the current and trial positions of one atom."}
+
+The occasional uphill move lets the atoms leave a local energy minimum. After equilibration, the sequence samples states with their Boltzmann probabilities, and we average the recorded measurements without an extra energy weight.
+
+For Cu–Ag, we can apply the same test to an exchange of two neighbours. The state says which atom occupies each lattice site, and the energy change tells us how likely the exchange should be.
 
 ### How often do atoms hop?
 
@@ -213,10 +242,10 @@ Landau and Binder describe the change from integrating a trajectory to drawing a
 
 > In a Monte Carlo simulation, we attempt to follow the ‘time dependence’ of a model for which change, or growth, does not proceed in some rigorously predefined fashion (e.g. according to Newton’s equations of motion) but rather in a stochastic manner which depends on a sequence of random numbers which is generated during the simulation. [@landau2000guide, p. 1]
 
-Start with the simplest rule: on each attempt, a hop occurs with the same probability \(p\). NumPy’s generator supplies two different draws:
+First suppose the neighbours stay fixed, so each attempt has the same hop probability \(p\). NumPy’s generator supplies two different draws:
 
 - **Which site?** `rng.integers(n)` selects one of \(n\) sites with equal probability.
-- **Does the hop occur?** `rng.random()` selects a number \(u\) uniformly between 0 and 1. Accept when \(u<p\). For \(p=0.1\), one tenth of the interval gives a hop.
+- **Does the hop occur?** `rng.random()` selects a number \(r\) uniformly between 0 and 1. Accept when \(r<p\). For \(p=0.1\), one tenth of the interval gives a hop.
 
 What does the atom do between hops? It keeps its site. For the first hop to occur on the third attempt, the first two trials must fail and the third must succeed. The probability is \((1-p)(1-p)p\). For a first hop on attempt \(k\), the same reasoning gives \((1-p)^{k-1}p\). The mean wait is \(1/p\) attempts.
 
@@ -226,12 +255,12 @@ In the fcc alloy an atom can move into a vacant neighbouring site. To study the 
 
 ![Lattice swaps. The rings mark the selected site (a) and its neighbour (b). In (c) the atoms have exchanged places.](../../../assets/L27-lattice-attempt.svg){#fig-lattice-attempt width="95%" fig-alt="Three 6 by 6 lattices of grey Cu and blue Ag atoms. In panel a, a red ring marks one Ag atom. In panel b, a second ring marks its Cu neighbour and a double arrow joins them. In panel c, the Ag and Cu atoms have exchanged places."}
 
-The loop implements the swap as follows:
+Pick a site and one of its four neighbours at random. Before swapping the atoms, count the Cu–Ag contacts around them. How many would the swap create or remove? The bond between the two selected atoms stays the same, so only their six outer bonds can change.
 
-1. **Pick a site** \(i\) at random from the \(L^2\) sites.
-2. **Pick a neighbour** \(j\) at random from its four neighbours.
-3. **Draw** \(u\). If \(u<p\), exchange the atoms on \(i\) and \(j\). Otherwise keep the old configuration. Count the attempt in either case.
-4. **Repeat.** A **sweep** is \(L^2\) attempts, so every site is tried once on average.
+- **Same or fewer Cu–Ag contacts:** accept the swap with probability 0.5.
+- **More Cu–Ag contacts:** multiply 0.5 by \(q\) for each extra contact. With \(q=0.4\), creating two contacts gives \(p=0.5(0.4)^2=0.08\). Reversing that swap removes two contacts, so its probability is 0.5.
+
+If each extra Cu–Ag contact costs energy \(\epsilon\), the exponential rule gives \(q=\exp[-\epsilon/(k_{\mathrm B}T)]\). We use \(q=0.4\) here to see how that preference changes the alloy. The factor 0.5 slows every move by the same amount, preserving the ratio between forward and reverse probabilities. Setting \(q=1\) switches off the energy preference. Each sweep consists of \(L^2\) trials, whether accepted or rejected.
 
 An atom that crosses the right edge reappears on the left. In the picture its site number jumps, but its displacement is still just one spacing to the right. The lists `x` and `y` record each atom's position without wrapping at the boundary, so we can measure how far it travels, as we did with unwrapped coordinates in L25:
 
@@ -241,7 +270,9 @@ for sweep in range(n_sweeps):
         i = rng.integers(N)                   # 1. a random site
         dx, dy = steps[rng.integers(4)]       # 2. one of its four neighbours
         j = neighbour(i, dx, dy)
-        if rng.random() < p:                  # 3. the hop happens with probability p
+        change = unlike_contacts_after_minus_before(i, j)
+        p = 0.5 * q ** max(0, change)
+        if rng.random() < p:
             a, b = site[i], site[j]
             site[i], site[j] = b, a           #    the two atoms exchange sites
             x[a] += dx; y[a] += dy
@@ -252,7 +283,7 @@ When two Ag atoms exchange sites, both labels move but the Ag pattern stays the 
 
 ## What moves, and what separates?
 
-First predict the mean-squared displacement in the notebook. Let \(a\) be the nearest-neighbour spacing. Whenever we accept an exchange, both atoms move a distance \(a\). Over \(L^2\) attempts we therefore expect \(2pL^2\) individual steps, or \(2p\) steps per atom per sweep. Successive directions have zero mean because each neighbour is equally likely. The cross terms in the squared displacement vanish **on average**, so the expected squared displacement grows by \(2pa^2\) per sweep. Comparing this slope with the two-dimensional Einstein relation, \(\langle R^2\rangle=4Dt\), gives
+First check the case \(q=1\), where every swap has the same probability \(p=0.5\). Let \(a\) be the nearest-neighbour spacing. Whenever we accept an exchange, both atoms move a distance \(a\). Over \(L^2\) attempts we therefore expect \(2pL^2\) individual steps, or \(2p\) steps per atom per sweep. Successive directions have zero mean because each neighbour is equally likely. The cross terms in the squared displacement vanish **on average**, so the expected squared displacement grows by \(2pa^2\) per sweep. Comparing this slope with the two-dimensional Einstein relation, \(\langle R^2\rangle=4Dt\), gives
 
 \[
 \boxed{
@@ -263,50 +294,50 @@ D&=\frac{p\,a^2}{2}\ \text{per sweep}.
 }
 \]
 
-Use a \(20\times20\) lattice with 20% Ag, \(p=0.5\), and 200 sweeps. Before running it, predict the slope in units of \(a^2\) per sweep. Then read **both** outputs: does the fitted slope agree, and does the final arrangement show an Ag-rich region?
+Run 200 sweeps with 20% Ag and seed 374. Compare the default \(q=0.4\) with \(q=1\). The displacement plot follows the labelled atoms. The Cu–Ag contact count answers a different question: as Ag collects in clusters, fewer of its neighbours are Cu.
 
-::: {.quarto-wasm-local notebook="l27_lattice_hops.edit.py" title="Lattice Monte Carlo in pure Python: hops and diffusion" height="720" loading="lazy" fullscreen="true"}
-**Static fallback.** On a 20 × 20 lattice with 20% Ag and \(p=0.5\), 200 sweeps give a fitted slope of 0.999 \(a^2\) per sweep against the predicted \(2p=1\), so \(D=0.25\,a^2\) per sweep. Pure Python performs about half a million attempts per second. The final lattice looks as randomly mixed as the starting one.
+::: {.quarto-wasm-local notebook="l27_lattice_hops.edit.py" title="Cu–Ag neighbour swaps: motion and clustering" height="720" loading="lazy" fullscreen="true"}
+**Static fallback.** Both runs start with 244 Cu–Ag contacts out of 800 bonds. After 200 sweeps the run with \(q=0.4\) has 154 contacts. With \(q=1\) it has 268, and the fitted displacement slope is 0.999 \(a^2\) per sweep, close to the unbiased prediction of 1.
 :::
 
-The unit of time here is the sweep. Matching \(D\) per sweep to the reference diffusivity at 1000 K gives a rough conversion from sweeps to seconds. With \(p=0.5\),
+### How much time does a sweep represent?
+
+A sweep counts attempts. For a rough cost estimate, take the **unbiased** walk and match its diffusivity per sweep to the pure-copper reference at 1000 K:
 
 \[
 t_{\text{sweep}}=\frac{p\,a^2/2}{D}=\frac{0.25\times(0.256\ \mathrm{nm})^2}{2.3\times10^{-15}\ \mathrm{m^2\,s^{-1}}}\approx7\ \mu\mathrm s.
 \]
 
-On this time scale, one sweep already covers more simulated time than a day on the GPU. About 260 sweeps reach roughly 2 ms.
+With this calibration, about 260 sweeps represent 2 ms. The contact-dependent run has different acceptance rates as clusters grow. Converting its sweeps into seconds would require rates for the alloy.
 
-### Why does the alloy stay mixed?
-
-The displacement grows even though no Ag-rich region develops. Consider an isolated Ag atom next to a Cu atom at the edge of an Ag cluster. Swapping the pair could bring the isolated Ag into the cluster. In this model the reverse swap, which takes it out again, is just as probable. Nothing in the rule favours keeping Ag beside Ag. Raising \(p\) speeds up both directions. It changes the diffusivity but gives the alloy no preference between the two arrangements.
-
-That explains the apparent disagreement with the phase diagram: our model contains a mechanism for transport and no energy difference between configurations. A longer run can improve the slope estimate without improving the prediction of phase separation.
-
-How expensive would even this simple transport calculation be at the scale of the micrographs? Take a single atomic layer, 1 µm × 1 µm:
+How expensive would the unbiased reference calculation be at the scale of the micrographs? Take a single atomic layer, 1 µm × 1 µm:
 
 - **Sites:** \((1\ \mu\mathrm m/0.256\ \mathrm{nm})^2\approx1.5\times10^{7}\).
 - **Time for an atom to diffuse 1 µm:** \(t=L^2/(4D)\approx110\ \mathrm s\), or about \(1.5\times10^{7}\) sweeps.
 - **Attempts:** \(1.5\times10^{7}\ \text{sites}\times1.5\times10^{7}\ \text{sweeps}\approx2\times10^{14}\).
 
-At half a million attempts per second, that layer would take about 13 years. Speeding up the loop would reduce the computing time, but Ag would still have no preference for Ag neighbours.
+At an illustrative half a million attempts per second, that layer would take about 13 years. The swap probabilities determine which arrangements develop. The speed of the loop determines how large a region we can follow.
 
 ## What to keep
 
 - **Time scale:** the 2 eV activation energy puts a typical hop far beyond the duration of our MD trajectory. A lattice model can count site changes without resolving vibrations.
-- **Sampling:** the average of zeros and ones estimates a probability. A large sample can still contain few of the configurations that matter, as we saw for the sphere and for overlapping atoms.
-- **Trial move:** select neighbours, propose an exchange, and draw a number to decide its outcome. Rejected moves also count towards the waiting time.
-- **Physical test:** the unbiased swaps give \(D=pa^2/2\) per sweep in two dimensions. Agreement with that slope verifies the random walk. Whether Ag collects into regions is a separate test of the model.
+- **Sampling:** the average of zeros and ones estimates a probability. A large sample can still contain few of the states that matter, as we saw for the sphere and for overlapping atoms.
+- **Metropolis rule:** accept downhill moves and accept uphill moves with probability \(\exp[-\Delta U/(k_{\mathrm B}T)]\). Rejected trials leave the current state in the average.
+- **Physical test:** the unbiased swaps give \(D=pa^2/2\) per sweep in two dimensions. Agreement with that slope verifies the random walk. When swaps that add Cu–Ag contacts become less likely, the contact count drops as Ag clusters form.
 
 ## Check your understanding
 
 1. At 1000 K, how many 2 fs MD steps does an atom need, on average, before it hops once?
-2. Suppose two atoms overlap in a configuration drawn at random. Why does the overlap reduce the contribution of the entire configuration to an equilibrium average?
+2. Suppose two atoms overlap in a state drawn at random. Why does the overlap reduce the contribution of the entire state to an equilibrium average?
 3. Write one line of NumPy that decides whether an event with probability 0.3 happens.
-4. A lattice run with \(p=0.2\) gives a mean-squared displacement of \(40\,a^2\) after 100 sweeps. Is this consistent with \(2pa^2\) per sweep?
-5. Our lattice Monte Carlo moves atoms over milliseconds, yet the Ag atoms never cluster. What is missing from the hop rule?
+4. An unbiased lattice run with \(p=0.2\) gives a mean-squared displacement of \(40\,a^2\) after 100 sweeps. Is this consistent with \(2pa^2\) per sweep?
+5. With \(q=0.4\), how likely is a swap that creates four Cu–Ag contacts? What is the probability of the reverse swap?
 
-## Two questions for [L28](../L28/index.qmd)
+## Monte Carlo for phase transformation
 
-1. **What sets \(p\)?** We chose \(p=0.5\): half the proposed swaps are accepted on average. But should Ag joining an Ag-rich cluster be just as likely as Ag leaving it? How should the energy change and temperature enter that probability?
-2. **Why is the Monte Carlo calculation still too slow for the microstructure in the SEM?** We skipped the vibrations, but diffusion across just 1 µm in a single atomic layer still takes about \(2\times10^{14}\) swap attempts. At our Python loop’s speed, that is roughly 13 years. How can we run enough attempts to reach that scale?
+We now have the sampling method. To make it predict the phase transformation of Cu–Ag, we need two things:
+
+1. **An alloy energy model.** The Metropolis rule converts an energy change into a probability. What energy should we assign to each Cu–Ag contact, and how does temperature change the resulting phase separation?
+2. **Why is the Monte Carlo calculation still too slow for the microstructure in the SEM?** We skipped the vibrations, but diffusion across just 1 µm in a single atomic layer still takes about \(2\times10^{14}\) swap attempts. Even at half a million attempts per second, that is roughly 13 years. How can we run enough attempts to reach that scale?
+
+In [L28](../L28/index.qmd), we calculate the swap energies for the alloy, set the probabilities from temperature, and make the simulation large enough to follow the developing microstructure.
