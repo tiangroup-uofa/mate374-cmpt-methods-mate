@@ -1,0 +1,65 @@
+CH controls, extended run, and scale bars — latest follow-up
+This record supersedes the earlier keep-previous-result interaction.
+
+activities/l28_phase_field.edit.py
+- mo.ui.run_button and mo.stop gate the forward-Euler calculation.
+- Parameter changes now clear the previous result, as requested.
+- Removed mo.state: result and parameters are ordinary gated cell outputs.
+- mo.status.progress_bar shows integration progress and ETA on Run.
+- End-time slider ranges from 60 to 600, default 600.
+- Approximately 121 saved frames per run limit animation payload.
+- Each animation starts paused; Play/Pause and saved-time slider remain.
+- A 20 nm bar is drawn on the 128 x 128 nm field (assumed 1 nm per cell).
+- Clock: ell=1 nm, M kBT=2.3e-15 m²/s (assumed kinetic diffusion scale).
+  t*=600 is 260.87 ms, approximately 12000 sweeps on the earlier MC
+  tracer-calibrated clock. Wall-clock sweeps/s are computer throughput.
+- Regular-solution numerical model unchanged. The lecture explains its
+  uncorrelated lattice mean-field origin, chi=4 epsilon/kBT, and mismatch
+  of critical temperatures. Correlation-aware free energy remains optional.
+
+Saved assets and lecture
+- Regenerated assets/L28-ch-evolution.gif from the notebook calculation,
+  121 frames through t*=600; includes 20 nm bar and illustrative ms.
+- Regenerated assets/L28-ch-snapshots.png at t*=0,300,600, with 20 nm bars.
+- Figure generation uses 300 dpi. Temporary generation script:
+  /tmp/l28-third-pass/ch_assets_600.py.
+- GIF is embedded as an HTML figure, replacing the plain download link.
+  The three-snapshot figure remains the PDF fallback.
+
+Validation
+- marimo check, script execution, git diff --check passed.
+- Saved-state mass conservation and energy decrease passed through 600.
+- One-page HTML render passed.
+- Chrome WASM: initially idle, Run shows progress, 600-unit calculation
+  completed in approximately 13 s on this machine, player starts paused,
+  Play advances, Pause holds, seeking to 600 shows 260.87 ms.
+- Changing mixing clears the field without starting another calculation.
+- Verified 20-pixel (20 nm) bar on canvas and embedded GIF in lecture.
+- No browser page errors.
+- mo.iframe flattens newlines; use block comments in its JavaScript.
+
+Synchronized diagnostic plots and SVG foreground follow-up
+- Replaced the canvas scale-bar drawing with an independent SVG foreground.
+  The 128 x 128 composition raster now contains only field pixels.
+- Two Matplotlib-generated SVG plots occupy a square right-hand panel,
+  exactly matching the height and top edge of the left composition field.
+- Red markers on energy and width curves follow playback and seeking.
+- Width is half the dominant radially averaged composition wavelength,
+  with sub-bin peak interpolation, expressed in nm. Small initial noise
+  (composition standard deviation below 0.05) has no reported domain width.
+  This is a characteristic pattern width, not a literal maximum diameter
+  of a connected domain. No spectral-method terminology is displayed.
+- Dashed t*^(1/2) guide is scaled to the final measured width. The measured
+  curve remains independent of that guide; no growth exponent is imposed.
+- Synthetic sinusoid: 16 nm period correctly yields 8 nm phase width.
+  Default measured widths at t*=30,300,600: 4.94,11.90,14.16 nm.
+- Chrome verified SVG scale length = 20/128 of image width; SVG foreground
+  is crisp. Field and right-panel heights both 498 px, top offset 0 px.
+  Both marker coordinates match their plotted data at the final frame.
+- Progress bar, playback, seeking, parameter-clearing, and embedded GIF
+  checks still pass. No browser page errors.
+- New browser screenshot: /tmp/l28-third-pass/ch-two-plots-browser.png;
+  log: ch-two-plots-browser.log. Saved field-only GIF remains through 600.
+- Browser records under /tmp/l28-third-pass/: check_ch_600.py,
+  ch-600-browser.log, ch-progress-browser.png, ch-600-browser.png,
+  ch-gif-embedded.png.

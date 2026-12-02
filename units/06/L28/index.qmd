@@ -247,16 +247,40 @@ c_{i,j}^{\,n+1}=c_{i,j}^{\,n}
 
 For the separating mixture below, each step updates the composition image: small fluctuations grow into regions, and the regions coarsen.
 
-Change the mixing penalty or time step below, then watch the calculated field evolve. The playback slider follows saved states from the forward-Euler calculation. The mean composition should stay fixed, and the total free energy should decrease.
+Choose the parameters and an **end time up to 600**, press **Run / restart simulation**, then **Play** to watch the saved states. **Pause** stops playback, and the slider selects a saved time. Changing a parameter clears the previous result. A progress bar follows the calculation after you press **Run**. The mean composition should stay fixed, and the total free energy should decrease. Moving dots mark the current frame on the free-energy and structure-width curves. Compare the measured width with the dashed square-root-of-time reference.
 
-::: {.quarto-wasm-local notebook="l28_phase_field.edit.py" view="app" title="Cahn–Hilliard evolution with forward Euler" height="780" loading="lazy" fullscreen="true"}
-**Static fallback.** At mixing penalty 2.5 and interfacial penalty 1 in reduced units, a 50% mixture develops a two-phase pattern. A time step of 0.02 is stable for this grid. Increasing it to 0.03 produces an unstable calculation.
+### What sets the phase-field time scale?
+
+The mobility sets the clock in the CH equation. The notebook measures distance in grid spacings and energy per atom in units of $k_{\mathrm B}T$. If one grid spacing represents a length $\ell$, its dimensionless time $t^*$ converts to physical time through
+
+\[
+\boxed{t_{\mathrm{physical}}=t^*\frac{\ell^2}{M k_{\mathrm B}T}}
+\]
+
+For an approximate comparison with the MC clock above:
+
+- **Length:** take $\ell=1$ nm, so the 128 × 128 field spans 128 nm in each direction.
+- **Mobility:** assume $M k_{\mathrm B}T=2.3\times10^{-15}\ \mathrm{m^2/s}$, borrowing the diffusion scale used in the 1000 K tracer estimate.
+- **Time:** one CH time unit is then about **0.435 ms**, so $t^*=60$ is about **26 ms** and the end of the default run, $t^*=600$, is about **261 ms**. On the earlier illustrative MC clock, those two intervals are roughly **1,200** and **12,000 sweeps**.
+
+This comparison assumes a mobility scale. Matching the coarsening rates of the two models would require measuring diffusion in the lattice alloy and fitting the CH mobility at the same temperature and composition. The chemical diffusivity also depends on the curvature of the free energy through $D_{\mathrm{chem}}=M g''(c)$.
+
+### How is the free energy related to the lattice model?
+
+The notebook uses the **regular-solution free energy**, which comes from averaging the same unlike-bond model while treating neighbouring occupations as independent. For four neighbours per site, its dimensionless mixing penalty is $\chi=4\epsilon/(k_{\mathrm B}T)$. The ideal mixing entropy supplies the remaining composition dependence.
+
+Correlated neighbours change the free-energy curve and coexistence compositions, as the exact lattice boundary above shows. The default $\chi=2.5$ demonstrates separation in this mean-field model. With $\epsilon=78$ meV, that value corresponds to about 1450 K, where the exact square lattice would remain mixed. Comparing the patterns at a common temperature would therefore need a correlation-aware free energy, for example one fitted to MC coexistence compositions and chemical potentials.
+
+::: {.quarto-wasm-local notebook="l28_phase_field.edit.py" view="app" title="Cahn–Hilliard evolution with forward Euler" height="1000" loading="lazy" fullscreen="true"}
+**Static fallback.** At mixing penalty 2.5 and interfacial penalty 1 in reduced units, a 50% mixture develops a two-phase pattern. A time step of 0.02 is stable for this grid. Increasing it to 0.03 produces an unstable calculation. With the illustrative 1 nm grid spacing and mobility scale above, the recorded interval to $t^*=600$ corresponds to about 261 ms. The scale bar spans 20 nm.
 :::
 
-[Recorded animation of the same default calculation](../../../assets/L28-ch-evolution.gif).
+::: {.content-visible when-format="html"}
+![The same forward-Euler calculation through $t^*=600$ (about 261 ms on the illustrative clock). The field spans 128 × 128 nm, with a 20 nm scale bar. Silver-rich and copper-rich regions coarsen while the mean Ag fraction stays at 0.5.](../../../assets/L28-ch-evolution.gif){#fig-ch-evolution width="65%" fig-alt="Animated Cahn–Hilliard composition field through reduced time 600, with a 20 nanometre scale bar."}
+:::
 
 ::: {.content-visible unless-format="html"}
-![The forward-Euler calculation at reduced times 0, 30, and 60. Silver-rich and copper-rich regions develop while the mean Ag fraction remains 0.5.](../../../assets/L28-ch-snapshots.png){width="100%" fig-alt="Three composition fields progress from a nearly uniform mixture to interconnected regions."}
+![The forward-Euler calculation at reduced times 0, 300, and 600. Each field spans 128 × 128 nm, with a 20 nm scale bar. Silver-rich and copper-rich regions develop while the mean Ag fraction remains 0.5.](../../../assets/L28-ch-snapshots.png){width="100%" fig-alt="Three composition fields progress from a nearly uniform mixture to interconnected regions."}
 :::
 
 ## What did the simulations show?
@@ -279,4 +303,4 @@ Both Monte Carlo and the field calculation need an energy model. In [L29](../L29
 
 Phase-field models can also follow a solid growing into a liquid. Coupling the solid–liquid interface to solute and heat transport produces branching dendrites, including competition between columnar and equiaxed grains.
 
-![Phase-field simulations of columnar and equiaxed dendritic growth in a binary alloy. Reused from Hao Zhang's MATE 374 Lecture 34, slide 34, which credits Badillo and Beckermann [@badillo2006phase]. The source colours distinguish solid and liquid.](../../../assets/L28-dendrite-growth.png){#fig-dendrites width="100%" fig-alt="Three simulations show advancing columnar solidification fronts and branching equiaxed dendrites."}
+![Phase-field simulations of columnar and equiaxed dendritic growth in a binary alloy [@badillo2006phase]. The source colours distinguish solid and liquid.](../../../assets/L28-dendrite-growth.png){#fig-dendrites width="100%" fig-alt="Three simulations show advancing columnar solidification fronts and branching equiaxed dendrites."}
