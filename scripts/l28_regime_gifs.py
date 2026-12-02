@@ -21,14 +21,14 @@ FRAMES = tuple(sorted(set(int(round(10 ** (1 + 4 * k / 39))) for k in range(40))
 
 def render(label, snaps, out):
     images = []
-    title = {"nucleation": "nucleation · 3% Ag · T/Tc = 0.7",
-             "spinodal": "spinodal · 50% Ag · T/Tc = 0.7",
-             "mixed": "mixed · 20% Ag · T/Tc = 1.3"}[label]
+    title = {"nucleation": "nucleation · 3 mol% Ag · 720 K",
+             "spinodal": "spinodal-like · 50 mol% Ag · 720 K",
+             "mixed": "mixed · 20 mol% Ag · 1335 K"}[label]
     for t in FRAMES:
-        fig, ax = plt.subplots(figsize=(3.6, 3.9), dpi=90)
-        ax.imshow(snaps[str(t)], cmap="Blues", vmin=-0.3, vmax=1.2, interpolation="nearest")
+        fig, ax = plt.subplots(figsize=(3.6, 3.9), dpi=300)
+        ax.imshow(snaps[str(t)], cmap=R.CU_AG, vmin=0, vmax=1, interpolation="nearest")
         ax.set_xticks([]); ax.set_yticks([])
-        ax.set_title(f"{title}\n{t:,} sweeps ≈ {R.seconds(t)}", fontsize=9)
+        ax.set_title(f"{title}\n{t:,} sweeps", fontsize=9)
         fig.tight_layout(); fig.canvas.draw()
         images.append(Image.fromarray(np.asarray(fig.canvas.buffer_rgba())[..., :3]))
         plt.close(fig)
@@ -39,18 +39,18 @@ def render(label, snaps, out):
 def render_combined(cache, out, dpi=300):
     """All three regimes on one shared clock: the same sweep count in every panel."""
     snaps = {label: np.load(cache / f"{label}.npz") for label, _, _ in R.CASES}
-    heads = {"nucleation": ("Nucleation", "3% Ag, T/Tc = 0.7"),
-             "spinodal": ("Spinodal decomposition", "50% Ag, T/Tc = 0.7"),
-             "mixed": ("Stays mixed", "20% Ag, T/Tc = 1.3")}
+    heads = {"nucleation": ("Nucleation", "3 mol% Ag, 720 K"),
+             "spinodal": ("Spinodal-like", "50 mol% Ag, 720 K"),
+             "mixed": ("Stays mixed", "20 mol% Ag, 1335 K")}
     images = []
     for t in FRAMES:
         fig, axes = plt.subplots(1, 3, figsize=(7.5, 3.0), dpi=dpi)
         for ax, (label, _, _) in zip(axes, R.CASES):
-            ax.imshow(snaps[label][str(t)], cmap="Blues", vmin=-0.3, vmax=1.2, interpolation="nearest")
+            ax.imshow(snaps[label][str(t)], cmap=R.CU_AG, vmin=0, vmax=1, interpolation="nearest")
             ax.set_xticks([]); ax.set_yticks([])
             name, sub = heads[label]
             ax.set_title(f"{name}\n{sub}", fontsize=8.5)
-        fig.suptitle(f"{t:,} sweeps  ≈  {R.seconds(t)}", fontsize=11, fontweight="bold", y=0.06)
+        fig.suptitle(f"{t:,} sweeps", fontsize=11, fontweight="bold", y=0.06)
         fig.subplots_adjust(left=0.01, right=0.99, top=0.84, bottom=0.12, wspace=0.04)
         fig.canvas.draw()
         images.append(Image.fromarray(np.asarray(fig.canvas.buffer_rgba())[..., :3]).quantize(colors=32))

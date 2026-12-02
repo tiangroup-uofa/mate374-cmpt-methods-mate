@@ -11,125 +11,121 @@ app = marimo.App(width="medium")
 
 @app.cell(hide_code=True)
 def _():
-    import time
-
+    import base64
+    import json
     import marimo as mo
     import matplotlib.pyplot as plt
     import numpy as np
-
-    return mo, np, plt, time
+    return base64, json, mo, np, plt
 
 
 @app.cell
 def _(np):
-    # Regular-solution Cahn-Hilliard in reduced units: k_B T = 1, mobility = 1,
-    # grid spacing h = 1. Adapted from the MATE 664 EX04 notebook (after
-    # T. Yamanaka, PCoMS 2019) with constant mobility.
-
-    def g_prime(c, H):
-        return H * (1 - 2 * c) + np.log(c / (1 - c))
-
+    # Reduced units: grid spacing, mobility and thermal energy are one.
+    # Local mixing free energy: penalty*c*(1-c) + c*log(c) + (1-c)*log(1-c).
     def laplacian(u):
-        return (
-            np.roll(u, 1, 0) + np.roll(u, -1, 0) + np.roll(u, 1, 1) + np.roll(u, -1, 1) - 4 * u
-        )
+        return (np.roll(u, 1, 0) + np.roll(u, -1, 0)
+                + np.roll(u, 1, 1) + np.roll(u, -1, 1) - 4 * u)
 
-    def free_energy(c, H, kappa):
-        g = H * c * (1 - c) + c * np.log(c) + (1 - c) * np.log(1 - c)
-        gx = np.roll(c, -1, 0) - c
-        gy = np.roll(c, -1, 1) - c
-        return np.sum(g + 0.5 * kappa * (gx**2 + gy**2))
+    def free_energy(c, penalty, kappa):
+        local = penalty*c*(1-c) + c*np.log(c) + (1-c)*np.log(1-c)
+        gx, gy = np.roll(c, -1, 0)-c, np.roll(c, -1, 1)-c
+        return np.sum(local + 0.5*kappa*(gx**2 + gy**2))
 
-    def explicit_step(c, H, kappa, dt):
-        """Forward Euler on the finite-difference ODEs."""
-        mu = g_prime(c, H) - kappa * laplacian(c)
-        return np.clip(c + dt * laplacian(mu), 1e-9, 1 - 1e-9)
-
-    def semi_implicit_step(c, H, kappa, dt, A=2.0):
-        """Semi-implicit Fourier step: the stiff linear terms are treated
-        implicitly, the logarithmic part of g' explicitly."""
-        n = c.shape[0]
-        k = 2 * np.pi * np.fft.fftfreq(n)
-        kx, ky = np.meshgrid(k, k, indexing="ij")
-        lap_symbol = (2 - 2 * np.cos(kx)) + (2 - 2 * np.cos(ky))  # same stencil as laplacian()
-        c_hat = np.fft.fft2(c)
-        rhs = np.fft.fft2(g_prime(c, H) - A * c)
-        c_hat = (c_hat - dt * lap_symbol * rhs) / (1 + dt * lap_symbol * (A + kappa * lap_symbol))
-        return np.clip(np.real(np.fft.ifft2(c_hat)), 1e-9, 1 - 1e-9)
-
-    def run(method, H, dt, t_end=60.0, n=128, kappa=1.0, seed=374):
-        rng = np.random.default_rng(seed)
-        c = 0.5 + 0.01 * rng.standard_normal((n, n))
-        c += 0.5 - c.mean()
-        step = explicit_step if method == "explicit (forward Euler)" else semi_implicit_step
-        n_steps = int(round(t_end / dt))
-        save = max(1, n_steps // 30)
-        times, energies = [0.0], [free_energy(c, H, kappa)]
-        for i in range(1, n_steps + 1):
-            c = step(c, H, kappa, dt)
-            if i % save == 0:
-                times.append(i * dt)
-                energies.append(free_energy(c, H, kappa))
-        return c, np.array(times), np.array(energies), n_steps
+    def run(penalty, kappa, dt):
+        rng = np.random.default_rng(374)
+        c = 0.5 + 0.01*rng.standard_normal((128, 128))
+        c += 0.5-c.mean()
+        times, energies = [0.0], [free_energy(c, penalty, kappa)]
+        snapshots = [c.copy()]
+        unstable = False
+        for step in range(1, round(60/dt)+1):
+            mu = penalty*(1-2*c) + np.log(c/(1-c)) - kappa*laplacian(c)
+            trial = c + dt*laplacian(mu)
+            if not np.all(np.isfinite(trial)) or trial.min() <= 0 or trial.max() >= 1:
+                unstable = True
+                break  # Do not clip: clipping would hide failure and break conservation.
+            c = trial
+            if step % max(1, round(0.5/dt)) == 0:
+                times.append(step*dt)
+                energies.append(free_energy(c, penalty, kappa))
+                snapshots.append(c.copy())
+        return c, np.array(times), np.array(energies), unstable, np.array(snapshots)
 
     return (run,)
 
 
 @app.cell(hide_code=True)
 def _(mo):
-    method = mo.ui.dropdown(
-        options=["explicit (forward Euler)", "semi-implicit Fourier"],
-        value="explicit (forward Euler)",
-        label="time stepping",
-    )
-    dt_choice = mo.ui.dropdown(
-        options=["0.01", "0.02", "0.03", "0.1", "0.5", "1.0"], value="0.02", label="Δt"
-    )
-    H_slider = mo.ui.slider(
-        steps=[1.5, 2.25, 2.5, 3.0], value=2.5, label="H = Ω / kT", show_value=True
-    )
-    h_nm = mo.ui.dropdown(options=["0.5", "1", "2"], value="1", label="grid spacing h (nm)")
-    return H_slider, dt_choice, h_nm, method
+    mixing = mo.ui.slider(steps=[1.5, 2.25, 2.5, 3.0], value=2.5,
+                          label="Mixing penalty", show_value=True)
+    interface = mo.ui.slider(steps=[0.5, 1.0, 1.5], value=1.0,
+                            label="Interfacial penalty", show_value=True)
+    dt = mo.ui.dropdown(options=["0.01", "0.02", "0.03"], value="0.02", label="Δt")
+    return dt, interface, mixing
 
 
 @app.cell(hide_code=True)
-def _(H_slider, dt_choice, h_nm, method, mo, np, plt, run, time):
-    t0 = time.perf_counter()
-    c, times, energies, n_steps = run(method.value, H_slider.value, float(dt_choice.value))
-    elapsed = time.perf_counter() - t0
-
-    fig, (ax1, ax2) = plt.subplots(
-        1, 2, figsize=(9.6, 3.9), layout="constrained", gridspec_kw={"width_ratios": [1, 1.3]}
-    )
-    im = ax1.imshow(c, cmap="RdBu_r", vmin=0, vmax=1)
-    ax1.set(xticks=[], yticks=[], title="composition at t = 60")
-    fig.colorbar(im, ax=ax1, label="fraction of B, c", shrink=0.85)
-    ax2.plot(times, energies - energies[0], "o-", ms=3, color="#231f20")
-    ax2.set(xlabel="time (reduced units)", ylabel="F(t) − F(0)  (units of kT)")
-
-    stable = np.all(np.diff(energies) <= 1e-6) and c.min() > 1e-6 and c.max() < 1 - 1e-6
-    verdict = "free energy decreased at every saved step" if stable else "**unstable: free energy rose or c hit 0 or 1**"
-    # Real units: without the bond term, the reduced equation at c = 0.5 is ordinary
-    # diffusion with D* = g''(0.5) = 4 grid spacings^2 per time unit. Matching D* to
-    # the Cu self-diffusion coefficient at 1000 K makes one time unit 4 h^2 / D.
-    _D = 2.33e-15
-    _h = float(h_nm.value) * 1e-9
-    _tau = 4 * _h**2 / _D
-    mo.vstack(
-        [
-            mo.hstack([method, dt_choice, H_slider, h_nm], justify="start", wrap=True),
-            mo.md(
-                f"Real units with *D* = 2.3 × 10⁻¹⁵ m²/s (Cu at 1000 K): the grid is "
-                f"**{128 * float(h_nm.value):.0f} nm** wide, one time unit is **{_tau * 1e3:.1f} ms**, "
-                f"and *t* = 60 is **{60 * _tau:.2f} s**."
-            ),
-            mo.md(
-                f"{n_steps:,} steps in **{elapsed:.2f} s**. Mean composition **{c.mean():.5f}**. "
-                f"Range **{c.min():.3f} to {c.max():.3f}**. {verdict}."
-            ),
-            fig,
-        ]
-    )
+def _(base64, dt, interface, json, mixing, mo, np, plt, run):
+    _c, _times, _energies, _unstable, _snapshots = run(mixing.value, interface.value, float(dt.value))
+    _encoded = base64.b64encode(np.round(_snapshots * 255).astype(np.uint8).tobytes()).decode()
+    _html = """<!doctype html><html><head><style>
+    body {margin:0;font:14px Arial;color:#231f20}
+    canvas {width:100%;max-width:384px;image-rendering:pixelated;display:block}
+    .controls {display:flex;gap:8px;align-items:center;margin:8px 0}
+    input {flex:1;max-width:270px}
+    </style></head><body>
+    <canvas id="field" width="128" height="128" aria-label="Ag composition field"></canvas>
+    <div class="controls"><button id="play">Pause</button>
+    <input id="frame" type="range" min="0" max="__LAST__" value="0" aria-label="Simulation frame"></div>
+    <div id="time"></div><p>Silver → Ag; blue → Cu.</p>
+    <script>
+    const frames=Uint8Array.from(atob("__DATA__"), c=>c.charCodeAt(0));
+    const times=__TIMES__, means=__MEANS__;
+    const canvas=document.getElementById("field"), ctx=canvas.getContext("2d");
+    const slider=document.getElementById("frame"), button=document.getElementById("play");
+    const image=ctx.createImageData(128,128);
+    let index=0, playing=true, last=0;
+    function draw() {
+      for(let i=0;i<128*128;i++) {
+        const c=frames[index*128*128+i]/255, j=4*i;
+        image.data[j]=Math.round(31+177*c);
+        image.data[j+1]=Math.round(119+91*c);
+        image.data[j+2]=Math.round(180+34*c);
+        image.data[j+3]=255;
+      }
+      ctx.putImageData(image,0,0);
+      slider.value=index;
+      document.getElementById("time").textContent=
+        "t = "+times[index].toFixed(2)+" (reduced units) · mean Ag fraction = "+means[index].toFixed(5);
+    }
+    slider.oninput=()=>{index=+slider.value;playing=false;button.textContent="Play";draw();};
+    button.onclick=()=>{playing=!playing;button.textContent=playing?"Pause":"Play";};
+    function animate(now) {
+      if(playing && now-last>100) {index=(index+1)%times.length;draw();last=now;}
+      requestAnimationFrame(animate);
+    }
+    draw();requestAnimationFrame(animate);
+    </script></body></html>"""
+    _html = (_html.replace("__LAST__", str(len(_times)-1))
+             .replace("__DATA__", _encoded)
+             .replace("__TIMES__", json.dumps(_times.tolist()))
+             .replace("__MEANS__", json.dumps(_snapshots.mean(axis=(1, 2)).tolist())))
+    _animation = mo.iframe(_html, height="475px")
+    _fig, _energy_ax = plt.subplots(figsize=(4, 3.6), layout="constrained")
+    _energy_ax.plot(_times, _energies-_energies[0], color="#231f20")
+    _energy_ax.set(xlabel="Time (reduced units)", ylabel="Free-energy change")
+    _status = ("Unstable: stopped before composition left (0, 1)." if _unstable
+               else "Free energy decreased at every saved step." if np.all(np.diff(_energies) <= 1e-6)
+               else "Free energy increased: reduce Δt.")
+    plt.close(_fig)
+    mo.vstack([
+        mo.md("How does the mixing penalty change the pattern? Compare 1.5 with 2.5."),
+        mo.hstack([mixing, interface, dt], wrap=True),
+        mo.md("Periodic grid · finite differences · forward Euler · reduced units"),
+        mo.hstack([_animation, _fig], widths=[1, 1], align="start"),
+        mo.md(f"Mean Ag fraction: **{_c.mean():.5f}**. {_status}"),
+    ])
     return
 
 

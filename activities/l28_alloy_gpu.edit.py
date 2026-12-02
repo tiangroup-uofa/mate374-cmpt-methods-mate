@@ -103,7 +103,8 @@ uniform sampler2D S;
 out vec4 o;
 void main() {
   float v = texelFetch(S, ivec2(gl_FragCoord.xy), 0).r;
-  o = v > 0.5 ? vec4(0.122, 0.467, 0.706, 1.0) : vec4(0.816, 0.824, 0.839, 1.0);
+  // State 1 is Ag (silver-grey); state 0 is Cu (blue).
+  o = v > 0.5 ? vec4(0.816, 0.824, 0.839, 1.0) : vec4(0.122, 0.467, 0.706, 1.0);
 }`;
 
 function compile(gl, vs, fs) {
@@ -294,25 +295,12 @@ export default { render };
 
 @app.cell(hide_code=True)
 def _(mo):
-    PRESETS = {
-        "20% Ag, below Tc": (0.70, 0.20),
-        "3% Ag, below Tc": (0.70, 0.03),
-        "20% Ag, above Tc": (1.30, 0.20),
-    }
-    preset = mo.ui.dropdown(options=list(PRESETS), value="20% Ag, below Tc", label="Start from")
-    return PRESETS, preset
-
-
-@app.cell(hide_code=True)
-def _(PRESETS, mo, preset):
-    _t, _c = PRESETS[preset.value]
-    t_slider = mo.ui.slider(0.40, 1.60, step=0.01, value=_t, label="T / Tc", show_value=True)
-    c_slider = mo.ui.slider(0.02, 0.50, step=0.01, value=_c, label="Ag fraction", show_value=True)
+    t_slider = mo.ui.slider(410, 1640, step=5, value=720, label="Temperature (K)", show_value=True)
+    c_slider = mo.ui.slider(0.02, 0.50, step=0.01, value=0.20, label="Ag mole fraction", show_value=True)
     size = mo.ui.dropdown(options=["128", "256", "512"], value="256", label="lattice")
-    eps = mo.ui.dropdown(options=["25", "50", "78", "100"], value="78", label="ε (meV)")
     restart = mo.ui.button(label="restart from random", value=0, on_click=lambda v: v + 1)
     running = mo.ui.switch(value=True, label="run")
-    return c_slider, eps, restart, running, size, t_slider
+    return c_slider, restart, running, size, t_slider
 
 
 @app.cell(hide_code=True)
@@ -322,9 +310,9 @@ def _(AlloyGPU):
 
 
 @app.cell(hide_code=True)
-def _(KTC, lattice, running, t_slider):
+def _(K_B, lattice, running, t_slider):
     # Temperature and run/pause act on the running lattice (a quench, not a restart).
-    lattice.kT = KTC * t_slider.value
+    lattice.kT = K_B * t_slider.value / 0.078
     lattice.running = running.value
     return
 
@@ -339,41 +327,41 @@ def _(c_slider, lattice, restart, size):
 
 
 @app.cell(hide_code=True)
-def _(KTC, K_B, c_boundary, c_slider, eps, mo, np, plt, t_slider):
+def _(KTC, K_B, c_boundary, c_slider, mo, np, plt, t_slider):
     _t = np.r_[np.linspace(0.40, 0.999, 400), 1.0]
     _cb = c_boundary(_t)
     _cb[-1] = 0.5  # the two branches meet at the critical point
-    fig, ax = plt.subplots(figsize=(3.0, 2.7), dpi=100)
-    ax.fill_betweenx(_t, _cb, 1 - _cb, color="#dbe7f3")
-    ax.plot(np.r_[_cb, (1 - _cb)[::-1]], np.r_[_t, _t[::-1]], color="#1f77b4", lw=1.6)
+    _tc_K = KTC * 0.078 / K_B
+    _ratio = t_slider.value / _tc_K
+    fig, ax = plt.subplots(figsize=(3.8, 3.2), dpi=100)
+    ax.fill_betweenx(_t * _tc_K, _cb, 1 - _cb, color="#cde5ec", alpha=0.5)
+    ax.plot(np.r_[_cb, (1 - _cb)[::-1]], np.r_[_t, _t[::-1]] * _tc_K, color="#1f77b4", lw=1.6)
     ax.plot([c_slider.value], [t_slider.value], "o", color="#d62728", ms=7, zorder=3)
-    ax.text(0.5, 0.62, "two phases", ha="center", fontsize=9)
-    ax.text(0.5, 1.35, "one mixed phase", ha="center", fontsize=9)
-    ax.set(xlim=(0, 1), ylim=(0.4, 1.6), xlabel="Ag fraction", ylabel="T / Tc")
+    ax.text(0.5, 0.62 * _tc_K, "two phases", ha="center", fontsize=9)
+    ax.text(0.5, 1.35 * _tc_K, "one mixed phase", ha="center", fontsize=9)
+    ax.set(xlim=(0, 1), ylim=(410, 1640), xlabel="Ag mole fraction", ylabel="Temperature (K)")
     ax.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
-    _tc_K = KTC * float(eps.value) * 1e-3 / K_B
-    _T_K = t_slider.value * _tc_K
-    if t_slider.value < 1:
-        _ceq = float(c_boundary(t_slider.value))
+    if _ratio < 1:
+        _ceq = float(c_boundary(_ratio))
         _where = "inside the two-phase region" if _ceq < c_slider.value < 1 - _ceq else "in the one-phase region"
         _eq = f"Equilibrium phases: {_ceq:.3f} and {1 - _ceq:.3f} Ag. The point is {_where}."
     else:
         _eq = "Above Tc the equilibrium state is one mixed phase at every composition."
     phase_panel = mo.hstack([
         fig,
-        mo.md(f"k*T*/ε = {KTC * t_slider.value:.3f} · with ε = {eps.value} meV, "
-              f"*T*c = {_tc_K:.0f} K and *T* = {_T_K:.0f} K  \n{_eq}"),
+        mo.md(f"ε = 78 meV · *T*c = {_tc_K:.0f} K  \nSilver-grey: Ag · Blue: Cu  \n{_eq}"),
     ], widths=[1, 1.4], align="center", gap=1)
     plt.close(fig)
     return (phase_panel,)
 
 
 @app.cell(hide_code=True)
-def _(c_slider, eps, lattice, mo, phase_panel, preset, restart, running, size, t_slider):
+def _(c_slider, lattice, mo, phase_panel, restart, running, size, t_slider):
     mo.vstack([
-        mo.hstack([preset, t_slider, c_slider], justify="start", wrap=True),
-        mo.hstack([size, eps, restart, running], justify="start", wrap=True),
+        mo.md("**Silver → Ag; blue → Cu.**"),
+        mo.hstack([t_slider, c_slider], justify="start", wrap=True),
+        mo.hstack([size, restart, running], justify="start", wrap=True),
         mo.ui.anywidget(lattice),
         phase_panel,
     ])

@@ -1,0 +1,95 @@
+L28 revision from six instructor annotation images
+
+SECOND PASS: instructor's recorded visual review supersedes the first-pass styling.
+- Restored title -> central question -> learning outcomes -> lecture/figures.
+- Restored the shaded spheres from the existing L27/L28 drawing functions.
+  Ag is silver-grey; Cu is blue. Shader, notebook palettes, saved MC frames,
+  coarse-graining panels and CH animation now agree.
+- Opening uses an actual SEM crop (with its scale bar) and actual phase diagram.
+  Selected trial pair contains unlike species.
+- Random-placement illustration compares nine atoms with a 3x3 lattice.
+- Original 8x8 bond drawing retained, with Ag/Cu labels and positive/negative
+  epsilon panels. Negative epsilon is drawn as ordering (unlike neighbours).
+- EAM three-outcome figure is visible in the main text, with its existing atom
+  positions and energies retained. Added shaded spheres and larger labels.
+- Parallel panels retain common coordinates and independent pairs; removed
+  repeated “one...” captions. Attribution moved next to the GPU embed.
+- Real and lattice phase diagrams merged into one SVG, aligned at 0–1200 C.
+  Real plot interior is a crop, not a redrawn invented phase boundary.
+  Two-phase overlays use alpha=0.5. Composition axes retain their stated
+  mass% / mole-fraction units. Caption identifies exact lattice boundary.
+- Original interface plot restored (both calculated energy-density curves).
+  Removed only the dashed boxes and their box labels.
+- Coarse-graining panels retain the same spatial patch; state-energy and
+  free-energy/interfacial parameters labelled below.
+- CH explanation now introduces chemical potential first, redistribution second.
+- Original L27 sources and MATE 664 source files left unchanged.
+
+Second-pass validation:
+All four L28 notebooks pass marimo check and script execution.
+L28 renders successfully, with all images loading in headless Chrome.
+Inspected rendered opening, phase comparison, coarse-graining, interface figure.
+Live WASM GPU embed runs in Chrome/WebGL: grey Ag particles in blue Cu,
+sweep count advances, Kelvin/composition controls and correct legend visible.
+No page errors recorded. Browser captures are under /tmp/l28-second-pass/.
+CH reuse retains all 400 frames; only the field/colourbar palette changed.
+
+FIRST PASS RECORD (historical; visual choices below are superseded):
+
+Teaching sequence (50 minutes):
+0–5: stalled MD, phase diagram, target morphology.
+5–12: Boltzmann-weighted states, overlap problem, lattice swaps, Metropolis.
+12–18: neighbour energy and the EAM connection (numerical details folded).
+18–23: independent pair groups and GPU.
+23–35: vary temperature/composition; compare particles, connected regions, mixing.
+35–40: compare real phase diagram with exact lattice coexistence boundary.
+40–48: coarse grain, interface cost, Cahn–Hilliard, existing 664 animation.
+48–50: discussion questions.
+
+Removed the regular-solution/common-tangent demonstration from the page.
+Removed Allen–Cahn and semi-implicit Fourier methods from the teaching sequence.
+Notebook now presents forward Euler only, with mixing/interfacial penalties.
+Detailed swap spacing, EAM values, and illustrative tracer time conversion folded.
+
+Scientific corrections:
+- 78 meV is an effective square-lattice unlike-bond penalty matched to the relaxed
+  EAM mixing energy, not a Cu–Ag pair energy extracted directly from EAM.
+- Browser GPU evaluates bond counts, not full EAM. Parallel independence here is
+  specific to that short-range pair Hamiltonian; full EAM needs wider exclusion.
+- Exact square-lattice Tc = 1026.979 K. 0.7 Tc = 718.886 K and 1.3 Tc =
+  1335.073 K. Figures round to 720/1335 K; interactive slider uses Kelvin.
+- Sweeps cannot be labelled physical time from a dilute 1000 K tracer match
+  across all compositions and temperatures. Main plots now show sweeps only.
+- Lattice phase boundary shown is the exact solution, NOT newly measured MC data.
+- “Spinodal-like” names the observed morphology without assigning a sharp
+  thermodynamic spinodal to a finite, fluctuating short-range lattice.
+- Source real Cu–Ag diagram retains its original mass% / Celsius axes explicitly.
+  A fixed lattice cannot represent the liquid/eutectic.
+
+Reuse:
+- Metropolis paper screenshot and CH animation copied from MATE 664 L21/public.
+- Existing L27 acceptance and overlap figures reused.
+- Existing regime patterns retained, recoloured blue Ag / orange Cu and relabelled.
+  Original simulation caches were unavailable. Binary snapshots were recovered
+  from the rendered images at their lattice resolution for presentation only,
+  not used to produce new numerical measurements. Rendering scripts also updated.
+- New SVGs follow svg-figure skill; rendered and inspected individually.
+- Original page and asset backups kept under /tmp/l28-review (temporary).
+- No recovery/autosave files modified.
+
+Outcome alignment:
+Apply Metropolis (Apply): numerical trial examples -> question 1.
+Explain independent swaps (Understand): spatial pair figure -> question 2.
+Compare patterns (Analyze): GPU and recorded runs -> question 3.
+Describe conserved field (Understand): coarse graining and CH -> question 5.
+Question 4 checks the model/phase-diagram comparison.
+
+Validation:
+marimo check passed for both edited notebooks.
+Both notebooks executed as Python scripts.
+L28 HTML render passed, including updated WASM exports.
+SVG checker + preview inspection completed (small fonts only on phase-axis ticks).
+Live browser/WebGL interaction was not exercised in this session; browser automation
+was unavailable. Script execution verifies Python cells, not shader execution.
+Numerical check: forward Euler dt=0.01 and 0.02 conserve mean 0.5 and decrease
+saved free energy; dt=0.03 trips the explicit instability stop without clipping.

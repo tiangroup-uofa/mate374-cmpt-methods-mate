@@ -15,9 +15,10 @@ def _():
 
     import marimo as mo
     import matplotlib.pyplot as plt
+    from matplotlib.colors import ListedColormap
     import numpy as np
 
-    return mo, np, plt, time
+    return ListedColormap, mo, np, plt, time
 
 
 @app.cell(hide_code=True)
@@ -80,10 +81,10 @@ def _(TC, ag, boltzmann_swaps, mo, run, seed, sweeps, t_tc, time):
 
 
 @app.cell(hide_code=True)
-def _(ag, elapsed, final, mo, np, plt, start, sweeps, unlike):
+def _(ListedColormap, ag, elapsed, final, mo, np, plt, start, sweeps, unlike):
     _fig, _ax = plt.subplots(1, 3, figsize=(9.6, 3.0), gridspec_kw={"width_ratios": [1, 1, 1.5]})
     for _a, _g, _t in [(_ax[0], start, "start"), (_ax[1], final, f"after {sweeps.value} sweeps")]:
-        _a.imshow(_g, cmap="Blues", vmin=-0.3, vmax=1.2, interpolation="nearest")
+        _a.imshow(_g, cmap=ListedColormap(["#1f77b4", "#d0d2d6"]), vmin=0, vmax=1, interpolation="nearest")
         _a.set_title(_t, fontsize=10); _a.set_xticks([]); _a.set_yticks([])
     _c = ag.value
     _ax[2].plot(np.arange(1, len(unlike) + 1), unlike, color="#1f77b4", lw=1.4, label="simulation")

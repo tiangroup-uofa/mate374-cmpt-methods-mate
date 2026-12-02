@@ -1,0 +1,50 @@
+L28 targeted third pass
+
+SVGs:
+- Main links now terminate at the SEM image boundary. MC and phase-diagram
+  link labels have question marks. Atom-exchange arrows point at the selected
+  unlike pair. Ag/Cu legend moved left under the lattice.
+- Random/lattice panels add the requested probability statements.
+- Bond panels have epsilon-sign explanations next to a/b, plus
+  “Phase separation-like” / “Mixture-like” beneath. Ag/Cu names retained.
+- Existing shaded atoms, real SEM crop, and source phase diagram preserved.
+- SVG previews checked; L28-lattice-bonds.png regenerated at 300 dpi.
+
+Writing:
+- Heading: Use MD energy as reference for MC!
+- Parallel-swap motivation now explains choosing among 65,536 sites,
+  serial cost, repeating spatial groups, and browser WebGL execution.
+- Kept random selection among groups (rather than changing the sampler to
+  a fixed temporal order). “Repeating” refers to the spatial pattern.
+- Explicit silver -> Ag, blue -> Cu at the top of the GPU notebook.
+
+Cahn–Hilliard:
+- Found an actual display bug: plt.close(_fig) was the final cell expression,
+  so marimo discarded the preceding mo.vstack output. Moved close before vstack.
+- Added animation playback, pause and timeline for 121 calculated field states.
+- Uses the same forward-Euler calculation as the editable code.
+- Regenerated recorded GIF and static snapshots from those default results.
+  This replaces the recoloured MATE 664 animation.
+- Default run: dt=.02, mixing=2.5, kappa=1; t=0..60, mean c=.5,
+  range .138817.. .860321; saved free energy decreases.
+- Verified WASM playback in Chrome: time advances; seeking to final frame
+  reports t=60 and mean Ag fraction=.50000.
+- Chrome logs unrelated bundled editor language-server initialization timeouts;
+  numerical output and animation work.
+- Main CH embed now opens in app view; source remains editable.
+
+One closing dendrite figure:
+Source PDF:
+~/Google Drive/My Drive/Teaching/MATE 374/Fall 2025 (Hao Zhang)/lectures/MATE 374 Lecture 34.pdf
+Slide/page 34, crop Rect(20,169,700,433), exported at 300 dpi.
+Three original simulation panels retained as one figure. No palette changes.
+Slide credits Badillo and Beckermann (2006).
+Verified authors, title, journal, volume, pages and DOI via Crossref:
+10.1016/j.actamat.2005.12.025.
+Added root references.bib entry badillo2006phase and unit nocite.
+No new unverified metadata.
+
+Validation:
+marimo check and script execution pass.
+Quarto HTML rendering passes.
+Browser captures and SVG backups: /tmp/l28-third-pass/.

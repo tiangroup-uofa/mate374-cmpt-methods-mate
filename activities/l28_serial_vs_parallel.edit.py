@@ -128,7 +128,7 @@ def _(
     fig, (ax1, ax2) = plt.subplots(
         1, 2, figsize=(9.6, 3.9), layout="constrained", gridspec_kw={"width_ratios": [1, 1.5]}
     )
-    ax1.imshow(s_par, cmap=ListedColormap(["#d0d2d6", "#1f77b4"]), interpolation="nearest")
+    ax1.imshow(s_par, cmap=ListedColormap(["#1f77b4", "#d0d2d6"]), interpolation="nearest")
     ax1.set(xticks=[], yticks=[], title="after 300 parallel sweeps")
     ax2.plot(np.arange(1, 301), record, color="#231f20")
     ax2.axhline(0.5, color="#8a8f98", ls="--", label="random mixture")

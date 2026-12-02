@@ -55,9 +55,10 @@ print(json.dumps({k:v for k,v in data.items() if k!='layer'},indent=2))
 (ROOT / 'data/l28/eam_swap_examples.json').write_text(json.dumps(data,indent=2))
 l.close()
 
+from l27_l28_figures import DEFS
 b=[]
 def text(x,y,s,color="#231f20",anchor="start"):
-    b.append(f'<text x="{x}" y="{y}" font-family="Arial, Liberation Sans, sans-serif" font-size="3.4" fill="{color}" text-anchor="{anchor}">{escape(s)}</text>')
+    b.append(f'<text x="{x}" y="{y}" font-family="Arial" font-size="4.4" fill="{color}" text-anchor="{anchor}">{escape(s)}</text>')
 def line(x,y,X,Y,color="#555",width=.3):
     b.append(f'<path d="M {x},{y} L {X},{Y}" stroke="{color}" stroke-width="{width}" fill="none"/>')
 text(102.5,6,"Cu–50 at% Ag · EAM swap energies · 1000 K",anchor="middle")
@@ -75,8 +76,8 @@ for panel,(example,r) in enumerate([(down,None),(up,.20),(up,.80)]):
             if trial and atom["id"] in pair:
                 other=pair[1] if atom["id"]==pair[0] else pair[0]
                 species=atoms[other]["type"]
-            color="#1f77b4" if species==2 else "#b3b3b3"
-            b.append(f'<circle cx="{cx}" cy="{cy}" r="1.15" fill="{color}"/>')
+            color="url(#atom-a)" if species==2 else "url(#atom-b)"
+            b.append(f'<circle cx="{cx}" cy="{cy}" r="1.15" fill="{color}" stroke="#231f20" stroke-width="0.15"/>')
             if atom["id"] in pair:
                 b.append(f'<circle cx="{cx}" cy="{cy}" r="1.65" fill="none" stroke="#b5473a" stroke-width=".35"/>')
         text(x+11,56,name,anchor="middle")
@@ -96,4 +97,4 @@ text(102.5,105,"r: a random number drawn uniformly from 0 to 1. Accept when r < 
     '<svg xmlns="http://www.w3.org/2000/svg" width="205mm" height="111mm" viewBox="0 0 205 111">'
     '<title>Three swap decisions from full Cu–Ag EAM energy calculations</title>'
     '<desc>One 001 layer of a random 256-atom fcc Cu–50 at percent Ag cell is drawn. Total EAM energies include all atoms. A downhill swap lowers the energy by 0.05151 eV and is accepted. Another swap raises the energy by 0.06715 eV, giving probability 0.45877 at 1000 K. Random numbers 0.20 and 0.80 accept and reject that trial respectively.</desc>'
-    '<rect width="205" height="111" fill="white"/>'+''.join(b)+'</svg>')
+    DEFS+'<rect width="205" height="111" fill="white"/>'+''.join(b)+'</svg>')

@@ -418,24 +418,27 @@ def l28_lattice():
     L = 8
     strips = np.zeros((L, L), int)
     strips[:, L // 2:] = 1
-    rng = np.random.default_rng(374)
-    mixed = np.array([0] * 32 + [1] * 32)
-    rng.shuffle(mixed)
-    mixed = mixed.reshape(L, L)
+    mixed = np.indices((L, L)).sum(axis=0) % 2
     n_mixed = unlike_count(mixed)
     d = 7.0
-    W, H = 150, 76
+    W, H = 150, 95
     b = [
-        lattice_panel(strips, 10, 12, d, "a", f"{it('N')}{sub('AB')}= {unlike_count(strips)}"),
-        lattice_panel(mixed, 92, 12, d, "b", f"{it('N')}{sub('AB')}= {n_mixed}"),
+        lattice_panel(strips, 10, 26, d, "", "Phase separation-like"),
+        lattice_panel(mixed, 92, 26, d, "", "Mixture-like"),
     ]
-    b.append(text(75, 30, "A", size=FS, anchor="middle"))
-    b.append(atom(75, 35, 0))
-    b.append(text(75, 45, "B", size=FS, anchor="middle"))
-    b.append(atom(75, 50, 1))
-    return svg(W, H, "Unlike bonds in two arrangements of 32 A and 32 B atoms",
-               f"Periodic 8 by 8 lattices with 128 bonds. Panel a: two strips with 16 unlike bonds. Panel b: a random arrangement (seed 374) with {n_mixed} unlike bonds. Unlike bonds are red; bonds across the periodic boundary are drawn as half-length stubs at the edges.",
-               layer("lattices", "Strip and random lattices", "\n".join(b))), n_mixed
+    b.append(text(5.5, 7, "a", size=PANEL, weight="bold"))
+    b.append(text(87.5, 7, "b", size=PANEL, weight="bold"))
+    b.append(text(16, 7, it("ε") + " &gt; 0: fewer unlike bonds", size=SM))
+    b.append(text(16, 13, "Separation favoured", size=SM))
+    b.append(text(98, 7, it("ε") + " &lt; 0: more unlike bonds", size=SM))
+    b.append(text(98, 13, "Unlike neighbours favoured", size=SM))
+    b.append(text(75, 44, "Ag", size=FS, anchor="middle"))
+    b.append(atom(75, 49, 0))
+    b.append(text(75, 59, "Cu", size=FS, anchor="middle"))
+    b.append(atom(75, 64, 1))
+    return svg(W, H, "Classical bond picture: separation or unlike neighbours",
+               "Two periodic 8 by 8 lattices with 32 silver Ag and 32 blue Cu atoms. Positive epsilon favours the separated strips. Negative epsilon favours alternating unlike neighbours. Red bonds join unlike atoms.",
+               layer("lattices", "Classical bond picture", "\n".join(b))), n_mixed
 
 
 def regular_binodal(kT_over_eps):
@@ -728,10 +731,7 @@ def l28_gradient_penalty():
     for c, lab in ((ca, f"{ca:.2f}"), (1 - ca, f"{1 - ca:.2f}")):
         b.append(text(x0 - 1.8, Yt(c) + 1.2, lab, size=SM, anchor="end"))
     b.append(text(x0 - 13, yt + ht / 2 + 1.2, it("c"), size=FS, anchor="middle"))
-    # boxes
-    for xc, lab in ((-0.65, "box inside Cu-rich phase"), (0.0, "box on the interface")):
-        b.append(rect(X(xc) - 6, yt - 3, 12, ht + 3, stroke=RED, sw=0.4, dash="1.2,0.8"))
-        b.append(text(X(xc), yt - 4.5, lab, size=SM, anchor="middle", fill=RED))
+    b.append(text(X(0), yt + ht + 6, "interface", size=SM, anchor="middle", fill=RED))
     b.append(text(X(0.62), Yt(1 - ca) + 5.5, "Ag-rich", size=SM, anchor="middle"))
     b.append(text(X(-0.35), Yt(ca) - 2.5, "Cu-rich", size=SM, anchor="middle"))
     # bottom: energy densities
@@ -751,7 +751,7 @@ def l28_gradient_penalty():
     b.append(text(x0 + w, yb + hb + 5.0, "position across the interface, " + it("x"), size=SM, anchor="end"))
     b.append(f'<text transform="translate({x0 - 5:.2f},{yb + hb / 2:.2f}) rotate(-90)" style="font-family:Arial;font-size:{SM}px;text-anchor:middle;fill:{INK}">extra energy</text>')
     return svg(W, H, "Energy of an interface in a composition field",
-               "Top: Ag fraction rising smoothly from the Cu-rich value to the Ag-rich value across an interface. A dashed box inside the Cu-rich phase sees a uniform composition. A dashed box on the interface sees a steep change. Bottom: two energy terms peaked at the interface, the local free energy above the common tangent in blue and the gradient penalty in dashed red. Both are zero inside the phases.",
+               "Top: Ag fraction rising smoothly from the Cu-rich value to the Ag-rich value across an interface. The interface joins the two nearly uniform phases. Bottom: two energy terms peaked at the interface, the local free energy above the common tangent in blue and the gradient penalty in dashed red. Both are zero inside the phases.",
                layer("gradient", "Gradient penalty", "\n".join(b)))
 
 

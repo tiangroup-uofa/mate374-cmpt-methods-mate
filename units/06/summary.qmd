@@ -21,12 +21,12 @@ Molecular dynamics follows atoms through time inside one window of length and ti
 - [P · Practice]{.prep-label .prep-practice} Estimate an integral as a Monte Carlo mean over random points, form the standard error from the spread of the samples, and state what quadrupling the sample count does to that error.
 - [R · Recall]{.prep-label .prep-recall} Recall why uniform samples carry almost no Boltzmann weight in many dimensions, and what information the Metropolis acceptance rule needs.
 
-## [L28 · Alloy arrangements, automata, and phase fields](L28/index.qmd)
+## [L28 · From Monte Carlo to continuum modeling](L28/index.qmd)
 
-- [P · Practice]{.prep-label .prep-practice} Evaluate the energy change of one A–B swap from its neighbouring pairs and decide whether the move is accepted.
-- [R · Recall]{.prep-label .prep-recall} Recall why simultaneous swaps must use non-touching pairs, and how that rule makes the sampler a cellular automaton.
-- [N · Recognize]{.prep-label .prep-recognize} Locate the Cahn–Hilliard equation and name its ingredients: the regular-solution free energy, the gradient cost, and the mobility.
-- [E · Explain]{.prep-label .prep-explain} Explain why a semi-implicit step in Fourier space allows a larger time step than the forward Euler limit for the same field equation.
+- [P · Practice]{.prep-label .prep-practice} Decide whether a trial swap is accepted from its energy change, temperature, and random draw.
+- [R · Recall]{.prep-label .prep-recall} Recall why simultaneous pairs must not change sites used by another pair's energy test.
+- [E · Explain]{.prep-label .prep-explain} Compare the particles, interconnected regions, and mixed arrangements seen at different temperatures and Ag fractions.
+- [N · Recognize]{.prep-label .prep-recognize} Identify what is averaged into a composition field and why Ag gained in one region must come from elsewhere.
 
 ## [L29 · The atomistic data revolution](L29/index.qmd)
 

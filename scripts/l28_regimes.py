@@ -1,7 +1,7 @@
 """Three regimes of the Cu-Ag lattice model for L28: nucleation, spinodal, mixed.
 
-The swap rule is the pair-set Metropolis rule of the L28 GPU notebook, with the 16
-pair sets in random order each sweep. Snapshots are saved to a cache so that the
+The swap rule is the pair-set Metropolis rule of the L28 GPU notebook, with 16
+pair sets selected randomly with replacement each sweep. Snapshots are saved to a cache so that the
 figure can be redrawn without rerunning (about 15 minutes per case on one core):
 
     uv run python scripts/l28_regimes.py --cache /tmp/l28-regimes
@@ -13,6 +13,9 @@ from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib.colors import ListedColormap, LinearSegmentedColormap
+CU_AG = ListedColormap(["#1f77b4", "#d0d2d6"])
+CU_AG_FIELD = LinearSegmentedColormap.from_list("CuAg", ["#1f77b4", "#d0d2d6"])
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -84,23 +87,52 @@ def coarse_grain(g, crop=64, block=8):
     k = np.fft.fftfreq(crop)
     kx, ky = np.meshgrid(k, k)
     smooth = np.real(np.fft.ifft2(np.fft.fft2(s) * np.exp(-0.5 * (kx**2 + ky**2) * (2 * np.pi * 2.5) ** 2)))
-    fig, ax = plt.subplots(1, 3, figsize=(9.0, 3.3))
-    panels = [(s, "atoms on sites"), (blocks, f"average over {block} × {block} boxes"),
-              (smooth, "composition field c(r)")]
-    for a, (img, title) in zip(ax, panels):
-        im = a.imshow(img, cmap="Blues", vmin=0, vmax=1, interpolation="nearest",
-                      extent=(0, crop, crop, 0))
-        a.set_title(title, fontsize=10)
-        a.set_xticks([]); a.set_yticks([])
-    for a in ax[1:]:
-        for v in range(0, crop + 1, block):
-            a.axhline(v, color="white", lw=0.3); a.axvline(v, color="white", lw=0.3)
-    cb = fig.colorbar(im, ax=ax, fraction=0.025, pad=0.02)
-    cb.set_label("Ag fraction")
-    out = ROOT / "assets" / "L28-coarse-grain.png"
-    fig.savefig(out, dpi=300, bbox_inches="tight")
-    print("wrote", out)
+    # Preserve the three representations, with parameters written under each.
+    import base64
+    import io
+    import subprocess
+    from PIL import Image
+    import l27_l28_figures as F
 
+    body = []
+    panels = [(s, "Atoms on sites"), (blocks, f"Average over {block} × {block} boxes"),
+              (smooth, "Composition field " + F.it("c") + "(" + F.it("r") + ")")]
+    for index, (values, title) in enumerate(panels):
+        x = 2 + index * 55
+        pixels = Image.fromarray(np.uint8(CU_AG_FIELD(values)[:, :, :3] * 255))
+        buf = io.BytesIO()
+        pixels.save(buf, format="PNG")
+        encoded = base64.b64encode(buf.getvalue()).decode()
+        body.append(F.text(x + 23.5, 6, title, size=3.8, anchor="middle"))
+        body.append(f'<image x="{x}" y="10" width="47" height="47" href="data:image/png;base64,{encoded}" style="image-rendering:pixelated"/>')
+        body.append(F.rect(x, 10, 47, 47, sw=.4))
+        if index:
+            for line in range(1, crop // block):
+                pos = 47 * line / (crop // block)
+                body.append(F.line([(x + pos, 10), (x + pos, 57)], "#ffffff", .12))
+                body.append(F.line([(x, 10 + pos), (x + 47, 10 + pos)], "#ffffff", .12))
+    body.append(F.text(2, 65, "Parameters:", size=3.8))
+    body.append(F.text(2, 71, "Energies of atomic states, " + F.it("U"), size=3.8))
+    body.append(F.text(57, 65, "Ag fraction per box", size=3.8))
+    body.append(F.text(112, 65, "Parameters:", size=3.8))
+    body.append(F.text(112, 71, "Local free energy, " + F.it("g") + "(" + F.it("c") + ")", size=3.8))
+    body.append(F.text(112, 77, "Interfacial penalty, " + F.it("κ"), size=3.8))
+    for row in range(100):
+        value = 1 - row / 99
+        rgb = tuple(int(v*255) for v in CU_AG_FIELD(value)[:3])
+        fill = "#%02x%02x%02x" % rgb
+        body.append(F.rect(164, 10 + row*.47, 3, .48, fill=fill, stroke="none"))
+    body.append(F.text(168, 12, "1", size=2.82))
+    body.append(F.text(168, 58, "0", size=2.82))
+    body.append('<text transform="translate(173,35) rotate(-90)" style="font-family:Arial;font-size:3.8px;text-anchor:middle">Ag fraction</text>')
+    out = ROOT / "assets" / "L28-coarse-grain.svg"
+    out.write_text(F.svg(176, 80, "From atomic states to a composition field",
+                        "Silver-grey represents Ag and blue Cu. The atomic description uses state energies; the field uses a local free energy and an interfacial penalty.",
+                        F.layer("coarse-graining", "Atoms, averages and field", "\\n".join(body))))
+    subprocess.run(["/Applications/Inkscape.app/Contents/MacOS/inkscape", str(out),
+                    "--export-filename=" + str(out.with_suffix(".png")), "-d", "300"],
+                   check=True, capture_output=True)
+    print("wrote", out)
 
 def main():
     ap = argparse.ArgumentParser()
@@ -115,16 +147,16 @@ def main():
             np.savez_compressed(f, **run(tt, c0))
         data[label] = np.load(f)
     fig, ax = plt.subplots(len(CASES), len(SNAPS), figsize=(9.0, 7.2))
-    titles = {"nucleation": "nucleation\nAg 3%, T/Tc = 0.7",
-              "spinodal": "spinodal\nAg 50%, T/Tc = 0.7",
-              "mixed": "mixed\nAg 20%, T/Tc = 1.3"}
+    titles = {"nucleation": "nucleation\n3 mol% Ag, 720 K",
+              "spinodal": "spinodal-like\n50 mol% Ag, 720 K",
+              "mixed": "mixed\n20 mol% Ag, 1335 K"}
     for i, (label, _, _) in enumerate(CASES):
         for j, t in enumerate(SNAPS):
             a = ax[i, j]
-            a.imshow(data[label][str(t)], cmap="Blues", vmin=-0.3, vmax=1.2, interpolation="nearest")
+            a.imshow(data[label][str(t)], cmap=CU_AG, vmin=0, vmax=1, interpolation="nearest")
             a.set_xticks([]); a.set_yticks([])
             if i == 0:
-                a.set_title(f"{t:,} sweeps\n≈ {seconds(t)}", fontsize=10)
+                a.set_title(f"{t:,} sweeps", fontsize=10)
             if j == 0:
                 a.set_ylabel(titles[label], fontsize=10)
     fig.tight_layout()
@@ -133,7 +165,7 @@ def main():
     print("wrote", out)
     coarse_grain(data["spinodal"]["10000"])
     fig, a = plt.subplots(figsize=(3.0, 3.0))
-    a.imshow(data["spinodal"]["100000"], cmap="Blues", vmin=-0.3, vmax=1.2, interpolation="nearest")
+    a.imshow(data["spinodal"]["100000"], cmap=CU_AG, vmin=0, vmax=1, interpolation="nearest")
     a.axis("off")
     fig.savefig(ROOT / "assets" / "L28-spinodal-snapshot.png", dpi=300, bbox_inches="tight")
     summary = {}

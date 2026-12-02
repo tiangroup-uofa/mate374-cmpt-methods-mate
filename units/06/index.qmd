@@ -10,7 +10,7 @@ Molecular dynamics follows atoms through time. We have seen how its predictions 
 Unit 6 develops these possibilities through three connected questions.
 
 1. **What arrangement does an alloy adopt when MD is too slow to show it?** Atoms in a solid alloy exchange sites far more rarely than MD can follow. We skip the path and evaluate the equilibrium average directly. It is an integral over every atomic coordinate, so we estimate it from random samples and ask how accurate that estimate is.
-2. **Why do A and B not simply mix at random?** Sampling swaps on a lattice answers this, and comparing with the regular-solution model of Assignment 2 shows what that model misses. When the pattern grows larger than any lattice we can sample, we replace atoms by a concentration field that evolves in time.
+2. **Why do A and B not simply mix at random?** Sampling swaps on a lattice lets us watch particles and interconnected regions form as we change temperature and composition. When the pattern grows larger than any lattice we can sample, we replace atoms by a concentration field that evolves in time.
 3. **Can a fitted potential contain more atomic information?** The cluster-energy fitting in Assignment 2 provides a starting point. We follow a copper configuration from an electronic calculation to energy and force data, then ask how a flexible fitted model can supply forces for MD.
 
 ## [L27 · Monte Carlo techniques](L27/index.qmd) {#l27-sampling}
@@ -19,9 +19,9 @@ The unit follows one problem: a Cu–Ag alloy, quenched from a mixed state, sepa
 
 ## [L28 · From Monte Carlo to continuum modeling](L28/index.qmd) {#l28-patterns}
 
-We connect the Metropolis rule to Cu–Ag interactions: the EAM potential gives a positive mixing energy, and a bond model turns that preference into swap probabilities. Three trial swaps show when an energy change is accepted or rejected. The browser GPU simulation then lets us change temperature and composition and watch the alloy separate. A cellular-automaton update applies the local rule to independent pairs in parallel [@wolfram1983statistical].
+We connect the Metropolis rule to Cu–Ag interactions: the EAM potential gives a positive mixing energy, and a bond model turns that preference into swap probabilities. Three trial swaps show when an energy change is accepted or rejected. The browser GPU simulation then lets us change temperature and composition and watch the alloy separate. Separated groups of pairs apply the local rule in parallel.
 
-The larger gain comes from changing the model. Averaging the lattice gives a composition field, and the Cahn–Hilliard equation describes its conserved evolution with the regular-solution free energy of [Assignment 2](../../assignments/A2/index.qmd), an interface cost, and a mobility [@cahn1958free; @cahn1961spinodal]. The L17 stencil turns it into coupled ODEs, and we compare forward Euler with a semi-implicit Fourier step [@chen1998applications].
+We compare the lattice model's coexistence boundary with the real Cu–Ag diagram, then average the atoms into a composition field. A brief introduction to Cahn–Hilliard shows how local free energy, an interface cost, and conservation produce coarsening patterns [@cahn1958free; @cahn1961spinodal]. Finite differences and forward Euler connect the field calculation to methods we already know.
 
 ## [L29 · Atomistic methods](L29/index.qmd) {#l29-atomic-data}
 
