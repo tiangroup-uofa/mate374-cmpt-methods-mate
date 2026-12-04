@@ -1,0 +1,4 @@
+xtb-applications.png was supplied by the instructor as pi-clipboard-947d738a-5eac-44cf-b5a4-d39a5e67c3c1.png and copied unchanged.
+Instructor-provided source: https://wires.onlinelibrary.wiley.com/doi/10.1002/wcms.1493
+Bannwarth et al., Extended tight-binding quantum chemistry methods, WIREs Computational Molecular Science 11(2), e1493 (2021). DOI 10.1002/wcms.1493. Metadata verified through Crossref.
+The supplied image is attributed to this review; no separate reuse-license claim is made. Official xtb logo remains linked to https://github.com/grimme-lab/xtb.

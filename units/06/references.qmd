@@ -5,7 +5,7 @@ format:
     toc: true
 bibliography: ../../references.bib
 nocite: |
-  @landau2000guide, @metropolis1949monte, @metropolis1953equation, @metropolis1987beginning, @eckhardt1987stan, @uffink2024boltzmann, @weissteinbuffon, @kuper1954selfdiffusion, @holec2016multiscale, @onsager1944crystal, @yang1952spontaneous, @cahn1958free, @cahn1961spinodal, @badillo2006phase, @kohn1965selfconsistent, @behler2007generalized, @burden2016numerical, @lesar2013, @taylor1997error, @jain2013materialsproject, @williams2006embedded, @xu2022cunanowires, @thompson2022lammps, @slater1954simplified, @hohenberg1964inhomogeneous, @bannwarth2019gfn2, @mortensen2024gpaw, @giannozzi2009quantum, @xu2021sparc, @perdew1996generalized
+  @landau2000guide, @metropolis1949monte, @metropolis1953equation, @metropolis1987beginning, @eckhardt1987stan, @uffink2024boltzmann, @weissteinbuffon, @kuper1954selfdiffusion, @holec2016multiscale, @onsager1944crystal, @yang1952spontaneous, @cahn1958free, @cahn1961spinodal, @badillo2006phase, @kohn1965selfconsistent, @behler2007generalized, @burden2016numerical, @lesar2013, @taylor1997error, @jain2013materialsproject, @williams2006embedded, @xu2022cunanowires, @thompson2022lammps, @slater1954simplified, @hohenberg1964inhomogeneous, @bannwarth2019gfn2, @bannwarth2021extended, @mortensen2024gpaw, @giannozzi2009quantum, @xu2021sparc, @perdew1996generalized, @batatia2022mace, @batatia2025foundation
 ---
 
 ## Bibliography

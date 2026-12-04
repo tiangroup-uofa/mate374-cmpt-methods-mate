@@ -1,6 +1,6 @@
 ---
 title: "L29 · Atomistic methods"
-subtitle: "Where the Cu–Ag mixing enthalpy comes from: electrons shared between atoms, a tight-binding eigenvalue problem, and the electron density"
+subtitle: "Tight binding, density functional theory and machine learning for atomistic energies"
 body-classes: lecture-page
 from: markdown+tex_math_single_backslash
 bibliography: ../../../references.bib
@@ -16,7 +16,7 @@ format:
 ::: {.callout-note}
 ## Central question
 
-The Monte Carlo swaps of L28 and the free-energy curves of the phase field need a single number for Cu–Ag: the mixing enthalpy, or the bond energy \(\epsilon\) behind it. Why is it positive for Cu and Ag, and how can we calculate it from the atoms alone?
+Energy changes between atom swaps determine the final structures. Where does this energy come from?
 :::
 
 ## Learning outcomes
@@ -24,185 +24,574 @@ The Monte Carlo swaps of L28 and the free-energy curves of the phase field need 
 By the end of this lecture, you should be able to:
 
 1. **Describe** the valence orbitals of Cu and Ag, and why they overlap in a metal.
-2. **Build** a tight-binding matrix for a periodic ring of atoms and find its energy levels as an eigenvalue problem.
-3. **Calculate** a mixing enthalpy from filled energy levels, and explain how on-site energies and hopping decide whether two metals mix.
-4. **Explain** how density functional theory replaces fitted tight-binding parameters by a calculation based on the electron density.
-5. **Connect** a DFT mixing enthalpy to the bond energy \(\epsilon\) and the regular-solution parameter \(\Omega\) of L28.
+2. **Build** a tight-binding matrix for a periodic ring and interpret its eigenvalues and eigenvectors.
+3. **Calculate** the electronic energy change of a swap by filling the levels before and after it.
+4. **Explain** why density functional theory requires a self-consistent electron density.
+5. **Compare** using DFT total energies, a fitted bond model, and a learned potential to evaluate Monte Carlo moves.
 
 ## What do electrons do in a metal?
 
-Every model so far took an energy as given. L27's MD used an EAM potential fitted to Cu–Ag data [@williams2006embedded]. L28's lattice used a bond energy \(\epsilon\), and its free-energy curve used \(\Omega=4\epsilon\). These numbers come from the electrons, and in a metal the outer electrons do not belong to one atom.
+From MD, MC, and continuum models, everything we simulate has a common feature: the energy between atoms determines the final alloy structure. We see many interesting features in the Monte Carlo simulation, but where does the energy actually come from? In this lecture, we go back to its electronic origin.
 
-![Valence orbitals of free Cu and Ag atoms, calculated with an all-electron PBE solver. The curves are radial probability densities: the chance of finding the electron at distance \(r\) from the nucleus. The dotted line marks half the nearest-neighbour distance in the metal.](../../../assets/L29-orbitals.png){#fig-orbitals width="100%" fig-alt="Two panels. For Cu, a tall narrow 3d peak near 0.3 angstrom and a broad 4s peak near 1.2 angstrom that reaches the dotted half-neighbour line. For Ag, a 4d peak near 0.55 angstrom and a broad 5s peak near 1.4 angstrom, again reaching the dotted line. Energies are listed in the legends."}
+Begin with the isolated atoms:
 
-How to read @fig-orbitals:
+- **Cu:** \([\mathrm{Ar}]\,3d^{10}4s^1\).
+- **Ag:** \([\mathrm{Kr}]\,4d^{10}5s^1\).
 
-- **d orbitals (solid):** compact, held close to the nucleus. In the metal, they overlap only weakly with the neighbours.
-- **s orbitals (dashed):** spread out to the midpoint between neighbours and beyond. Neighbouring s orbitals overlap strongly, so the valence electron can move from atom to atom.
-- **Cu and Ag differ:** Ag is larger, its 5s orbital reaches further, and its d level lies deeper. The Ag–Ag distance in the metal is about 13% larger than the Cu–Cu distance.
+Both have a filled d shell and one outer s electron. The familiar shell sketches in @fig-orbitals count the electrons around each nucleus. The radial distributions below them show how far the outer electrons extend. The s distribution has a long tail that reaches beyond half the distance to a neighbouring nucleus. When atoms come together, these outer distributions overlap.
 
-So an electron in the metal has two choices at each atom: stay, with the energy of its orbital, or hop to a neighbour. The balance of the two decides the energy of an arrangement, and with it the mixing enthalpy.
+![Isolated Cu and Ag atoms and overlap between neighbours. The shell sketches show electron counts (Cu: 2, 8, 18, 1; Ag: 2, 8, 18, 18, 1), with the outer electron highlighted in red for Cu and blue for Ag. The radial curves use the saved atomic calculations. In the pair sketches, solid circles mark contact radii and dashed circles indicate the more extended s distributions. The shaded regions show overlap. Shell circles are electron-counting sketches, while the dashed boundaries indicate spatial extent schematically.](../../../assets/L29-atomic-overlap.svg){#fig-orbitals width="100%" fig-alt="Cu and Ag shell sketches above radial distributions. Below, touching Cu–Cu, Cu–Ag and Ag–Ag contact circles lie inside larger dashed electron-cloud circles that overlap."}
 
-### The smallest case: two atoms, two electrons
+### How do we find the energy of electrons?
 
-Start with two neighbouring atoms, each contributing one s orbital and one electron. Sharing makes two new levels: a **bonding** level lowered by the hopping \(t\), and an **antibonding** level raised by \(t\). Both electrons go into the bonding level, so the pair gains \(2t\). If the Cu–Ag hopping is weaker than the average of Cu–Cu and Ag–Ag, an unlike pair gains less, and the difference is exactly the bond energy \(\epsilon\) of L28.
+For fixed nuclei, the **time-independent Schrödinger equation** relates an allowed electronic state to its energy:
 
-![Bonding and antibonding levels of three two-atom pairs, with illustrative hoppings \(t_{\mathrm{CuCu}}=1.2\), \(t_{\mathrm{AgAg}}=0.9\), and \(t_{\mathrm{CuAg}}=0.8\) eV. With both electrons in the bonding level, the unlike pair is less stable than the average of the like pairs by \(\epsilon=+0.5\) eV.](../../../assets/L29-dimer-levels.png){#fig-dimer width="100%" fig-alt="Three energy-level diagrams. Each shows two atomic levels at zero energy splitting into a lower bonding level holding two electrons and a higher empty antibonding level. The splitting is largest for Cu–Cu, plus or minus 1.2 eV, then Ag–Ag, plus or minus 0.9 eV, and smallest for Cu–Ag, plus or minus 0.8 eV."}
+\[
+\boxed{\hat H\psi=E\psi}
+\]
+
+- \(\psi(\mathbf r)\) is a **wavefunction**, generally complex-valued, that describes the electron's spatial state.
+- \(|\psi(\mathbf r)|^2\) is its probability density. For one electron, the charge density is \(-e|\psi(\mathbf r)|^2\), where \(e>0\) is the elementary charge.
+- \(\hat H\), the **Hamiltonian operator**, accounts for kinetic energy and the potential energy from the surroundings.
+- \(E\) is the energy of this state.
+
+Solving this equation gives both an energy and a spatial distribution. How can we turn a problem involving a function of position into a matrix problem we know how to solve?
+
+::: {.callout-note collapse="true"}
+## What is an orbital?
+
+An **orbital** is a spatial description of a possible state of one electron. We write it as a function \(\phi(\mathbf r)\), where \(\mathbf r\) is a position relative to the nucleus. Squaring its magnitude gives the electron's probability density: \(|\phi(\mathbf r)|^2\,dV\) is the probability of finding the electron in a small volume \(dV\). The shell circles help us count electrons, while the orbital describes their distribution through space.
+
+An s orbital has a spherically symmetric probability density. Its distribution extends over a range of distances, as the radial curves show. An electron in an isolated-atom orbital has an associated energy because it has kinetic energy and is attracted to the nucleus. Bringing in another nucleus changes those interactions. The spatial distribution that an electron can occupy, and the energy associated with it, must therefore be reconsidered for the pair.
+
+:::
+
+### Two atoms: a linear combination of atomic orbitals
+
+Let atom A supply an atomic orbital \(\phi_A(\mathbf r)\), and atom B supply \(\phi_B(\mathbf r)\). These are functions centred on their respective nuclei. We approximate a wavefunction of the pair by adding the two functions with unknown amplitudes:
+
+\[
+\boxed{\psi(\mathbf r)=c_A\phi_A(\mathbf r)+c_B\phi_B(\mathbf r)}
+\]
+
+This is a **linear combination of atomic orbitals (LCAO)**.
+
+- **Basis functions \(\phi_A,\phi_B\):** the atomic shapes we use to describe the pair.
+- **Coefficients \(c_A,c_B\):** how much of each shape enters a particular combined orbital, including its sign.
+- **Wavefunction \(\psi\):** the resulting spatial function, extending across the pair.
+
+The column vector \(\mathbf c=(c_A,c_B)^{\mathsf T}\) collects the two unknown coefficients. For our simple model we use an **orthonormal basis**: each basis function is normalized, and their overlap integral is set to zero. Interaction between sites remains in the Hamiltonian coupling. With real coefficients, normalization then gives \(c_A^2+c_B^2=1\).
+
+### From atomic orbitals to the Hamiltonian matrix
+
+For two identical atoms, assign an on-site energy \(\varepsilon\) to each atomic orbital and a coupling \(-t\) between them, with \(t>0\). The Hamiltonian matrix is
+
+\[
+\mathbf H=
+\begin{pmatrix}\varepsilon&-t\\-t&\varepsilon\end{pmatrix},
+\qquad
+\mathbf H\begin{pmatrix}c_A\\c_B\end{pmatrix}
+=E\begin{pmatrix}c_A\\c_B\end{pmatrix}.
+\]
+
+The diagonal entries describe the energy on each atom. The off-diagonal entries couple the two atomic contributions [@slater1954simplified]. At large separation, \(t\) tends to zero. Throughout this model, **\(\varepsilon\) denotes an on-site energy**, **\(E\) an orbital eigenvalue**, and **\(E_{\mathrm{el}}\) the sum of occupied electronic energies**.
+
+::: {.callout-note collapse="true"}
+## From Schrödinger's equation to the coefficient equations
+
+Insert the LCAO expression into \(\hat H\psi=E\psi\):
+
+\[
+c_A\hat H\phi_A+c_B\hat H\phi_B
+=E(c_A\phi_A+c_B\phi_B).
+\]
+
+To extract the equation associated with atom A, multiply both sides by \(\phi_A^*\) and integrate over space. The star means complex conjugation. Define each matrix entry by
+
+\[
+H_{ij}=\int \phi_i^*(\mathbf r)\,\hat H\phi_j(\mathbf r)\,dV.
+\]
+
+In our orthonormal approximation, \(\int\phi_A^*\phi_A\,dV=1\) and \(\int\phi_A^*\phi_B\,dV=0\). The right-hand side therefore reduces to \(Ec_A\). Repeating with \(\phi_B^*\) gives
+
+\[
+\begin{aligned}
+H_{AA}c_A+H_{AB}c_B&=Ec_A,\\
+H_{BA}c_A+H_{BB}c_B&=Ec_B.
+\end{aligned}
+\]
+
+Substitute \(H_{AA}=H_{BB}=\varepsilon\) and \(H_{AB}=H_{BA}=-t\) to recover the displayed matrix equation. The atomic functions have been integrated into its entries. After solving for \(\mathbf c\), we put the coefficients back into \(\psi=c_A\phi_A+c_B\phi_B\).
+
+The same matrix gives the average energy of any normalized real coefficient vector:
+
+\[
+E(\mathbf c)=\mathbf c^{\mathsf T}\mathbf H\mathbf c
+=\varepsilon c_A^2+\varepsilon c_B^2-2t\,c_Ac_B.
+\]
+
+The first two terms weight the on-site energies. The coupling term lowers the energy for same-sign coefficients and raises it for opposite signs.
+
+If we retain the overlap integrals \(S_{ij}=\int\phi_i^*\phi_j\,dV\), the equation becomes \(\mathbf H\mathbf c=E\mathbf S\mathbf c\). Our model takes \(\mathbf S=\mathbf I\).
+:::
+
+### Finding the two eigenpairs
+
+We know \(\mathbf H\), but both \(E\) and \(\mathbf c\) are unknown. Because \(\mathbf H\mathbf c=E\mathbf c\), they form an **eigenvalue–eigenvector pair**, exactly the problem solved in [L16](../../03/L16/index.qmd#the-eigenvalue-problem). Here the matrix represents electronic energies rather than mechanical curvatures.
+
+**First find the energies.** A nonzero coefficient vector requires
+
+\[
+\det(\mathbf H-E\mathbf I)
+=\begin{vmatrix}\varepsilon-E&-t\\-t&\varepsilon-E\end{vmatrix}
+=(\varepsilon-E)^2-t^2=0.
+\]
+
+The two roots are
+
+\[
+\boxed{E_1=\varepsilon-t,\qquad E_2=\varepsilon+t}
+\]
+
+**Then find the coefficients.** Substitute each root into the first row, \((\varepsilon-E)c_A-tc_B=0\):
+
+- \(E_1=\varepsilon-t\): \(t(c_A-c_B)=0\), so \(c_B=c_A\).
+- \(E_2=\varepsilon+t\): \(-t(c_A+c_B)=0\), so \(c_B=-c_A\).
+
+Normalizing each vector gives
+
+\[
+\boxed{
+\mathbf c_1=\frac{1}{\sqrt2}\begin{pmatrix}1\\1\end{pmatrix},
+\qquad
+\mathbf c_2=\frac{1}{\sqrt2}\begin{pmatrix}1\\-1\end{pmatrix}
+}
+\]
+
+Each vector specifies one combination of the same two atomic functions. We can now draw those combinations and interpret their energies.
+
+### Bonding and antibonding orbitals
+
+\[
+\boxed{
+\begin{aligned}
+\psi_{\mathrm{bonding}}&=\frac{\phi_A+\phi_B}{\sqrt2},
+& E_{\mathrm{bonding}}&=\varepsilon-t,\\
+\psi_{\mathrm{antibonding}}&=\frac{\phi_A-\phi_B}{\sqrt2},
+& E_{\mathrm{antibonding}}&=\varepsilon+t.
+\end{aligned}
+}
+\]
+
+![Reconstructing the two molecular orbitals from their eigenvectors. The two atomic functions at the top provide the basis. Below, the same-sign combination reinforces the amplitude between the nuclei, while the opposite-sign combination has a node halfway between A and B. Blue and red distinguish positive and negative amplitudes. The cusp profiles illustrate the addition of localized s-like functions along the internuclear line. They are shape sketches, not calculated Cu or Ag radial orbitals.](../../../assets/L29-lcao.svg){#fig-lcao width="100%" fig-alt="Two atomic basis functions above two LCAO combinations: a positive bonding shape on the left, and an antibonding shape with positive and negative lobes separated by a node on the right."}
+
+Once an eigenvector is known, its entries go back into the LCAO expression. The vector \((1,1)^{\mathsf T}/\sqrt2\) gives the left combination in @fig-lcao, and \((1,-1)^{\mathsf T}/\sqrt2\) gives the right combination. The **node** in the antibonding orbital is a place where the amplitude, and therefore the probability density, vanishes.
+
+An electron has both a spatial state and a spin state. For each spatial orbital there are two spin possibilities, conventionally drawn as ↑ and ↓. The Pauli exclusion principle permits one electron in each of these spin states, so **one spatial orbital can hold at most two electrons with opposite spin**. Our pair contributes two electrons. At zero temperature, both occupy the lower, bonding orbital: the same spatial distribution, with opposite spins. The electronic energy of the pair is therefore \(2(\varepsilon-t)\). Relative to two isolated electrons at \(\varepsilon\), the energy has decreased by \(2t\).
+
+For the three pair examples, we choose simple illustrative parameters: \(\varepsilon_{\mathrm{Cu}}=\varepsilon_{\mathrm{Ag}}=0\) eV and \(t_{\mathrm{CuCu}}=1.2\), \(t_{\mathrm{AgAg}}=0.9\), \(t_{\mathrm{CuAg}}=0.8\) eV. **These are sample numbers, not measured or fitted Cu–Ag parameters.**
+
+![Bonding and antibonding levels for three pairs with illustrative hoppings of 1.2, 0.9, and 0.8 eV. Each lower level is a combined orbital holding two electrons. Equal isolated on-site energies \(\varepsilon=0\) are assumed for this comparison.](../../../assets/L29-dimer-levels.png){#fig-dimer width="100%" fig-alt="Cu–Cu, Ag–Ag, and Cu–Ag atomic levels split into labelled bonding and antibonding levels. Two electrons occupy each bonding orbital, at minus 1.2, minus 0.9, and minus 0.8 eV respectively."}
+
+The electronic pair energies are \(-2.4\), \(-1.8\), and \(-1.6\) eV. The unlike pair is higher than the mean of the like pairs by
+
+\[
+-1.6-\tfrac12(-2.4-1.8)=+0.5\ \mathrm{eV}.
+\]
+
+This illustrates how different orbital couplings can produce an unlike-neighbour penalty. In a metal, an atom has several neighbours, so we next allow the combined orbitals to extend across many atoms.
 
 ## Tight binding: the electron problem as a matrix
 
-**Tight binding** writes each electron state as a combination of atomic orbitals, one per atom, and keeps only two kinds of numbers [@slater1954simplified]:
+We can extend the two-atom idea to many atoms while keeping the same two contributions: the energy associated with an electron staying on an atom and the coupling that lets it hop to a neighbour. This is our **tight-binding (TB)** model [@slater1954simplified].
 
-- **On-site energy** \(\varepsilon_i\): the energy of an electron sitting on atom \(i\). It depends on the element.
-- **Hopping** \(t_{ij}\): how strongly an electron is passed between neighbouring atoms \(i\) and \(j\). It depends on the pair: Cu–Cu, Ag–Ag, or Cu–Ag.
+- **On-site energy** \(\varepsilon_i\): the energy assigned to the orbital on atom \(i\). It depends on the element.
+- **Hopping** \(t_{ij}\): the coupling between orbitals on neighbouring atoms \(i\) and \(j\). It has energy units. We use three values for Cu–Cu, Ag–Ag, and Cu–Ag neighbours.
 
-For a ring of \(N\) atoms, each with one s orbital, these numbers fill an \(N\times N\) matrix. Atom \(i\) has neighbours \(i-1\) and \(i+1\), and the ring closes on itself, the periodic boundary of [L25](../../05/L25/index.qmd#periodic-boundary-conditions):
+The LCAO expression now contains one term for each atom:
+
+\[
+\psi=c_1\phi_1+c_2\phi_2+\cdots+c_N\phi_N,
+\qquad
+\mathbf c=\begin{pmatrix}c_1\\c_2\\\vdots\\c_N\end{pmatrix}.
+\]
+
+Each allowed orbital has its own vector of coefficients. An electron occupying that orbital can have weight on many atoms.
+
+### A periodic ring of atoms
+
+A ring is the simplest way to give every site the same number of neighbours while retaining a periodic boundary, as in a crystal. Start with a one-dimensional chain and connect the last site back to the first, following the periodic-boundary idea of [L25](../../05/L25/index.qmd#periodic-boundary-conditions). Drawing it as a ring makes the connection visible: every atom has two neighbours and there are no end atoms.
+
+![A periodic chain drawn as a ring, with the last site connected to the first. The enlarged three-site segment shows the on-site contribution at \(i\) and couplings to \(i-1\) and \(i+1\). The ring specifies neighbour connections. The drawn positions are schematic; the hopping parameters determine the energies.](../../../assets/L29-tb-ring.svg){#fig-tb-ring width="100%" fig-alt="Eight labelled Cu and Ag sites form a closed ring. The bond between sites 8 and 1 is highlighted. Beside it, three sites show hopping to the left and right and the on-site energy at the centre."}
+
+The same entries used for the dimer now fill an \(N\times N\) matrix:
 
 \[
 \mathbf H=
 \begin{pmatrix}
 \varepsilon_1 & -t_{12} & 0 & \cdots & -t_{1N}\\
 -t_{12} & \varepsilon_2 & -t_{23} & \cdots & 0\\
-0 & -t_{23} & \varepsilon_3 & \cdots & 0\\
-\vdots & & & \ddots & \vdots\\
--t_{1N} & 0 & 0 & \cdots & \varepsilon_N
+0 & -t_{23} & \varepsilon_3 & \ddots & \vdots\\
+\vdots & \vdots & \ddots & \ddots & -t_{N-1,N}\\
+-t_{1N} & 0 & \cdots & -t_{N-1,N} & \varepsilon_N
 \end{pmatrix}.
 \]
 
-The corner entries \(-t_{1N}\) are the periodic boundary. They are the only change needed to turn a chain into a ring, and they would be awkward to build into a wave equation on a grid. The allowed electron energies are the eigenvalues of \(\mathbf H\),
+The corner entries \(-t_{1N}\) close the ring. For an interior atom, one row of \(\mathbf H\mathbf c=E\mathbf c\) reads
 
 \[
-\boxed{\mathbf H\,\mathbf c=E\,\mathbf c}
+-t_{i-1,i}c_{i-1}+\varepsilon_ic_i-t_{i,i+1}c_{i+1}=E c_i.
 \]
 
-the same eigenvalue problem as the Hessian of [L16](../../03/L16/index.qmd#the-eigenvalue-problem). Each eigenvector \(\mathbf c\) tells how much of the electron sits on each atom.
+The three terms on the left correspond to the three contributions in @fig-tb-ring. Both the amplitudes and \(E\) are unknown, just as they were for the dimer. We solve an eigenvalue problem to find them together.
 
-### From energy levels to a mixing enthalpy
-
-With one valence electron per atom and two electrons per level, the lowest \(N/2\) levels are filled. The electronic energy of an arrangement is the sum over the filled levels:
+### The tight-binding eigenproblem
 
 \[
-\begin{aligned}
-E_{\text{band}}&=2\left(E_1+E_2+\cdots+E_{N/2}\right),\\
-\Delta H_{\text{mix}}&=\frac{E_{\text{band}}(\text{alloy})}{N}-\left[\tfrac12\frac{E_{\text{band}}(\text{Cu})}{N}+\tfrac12\frac{E_{\text{band}}(\text{Ag})}{N}\right].
-\end{aligned}
+\boxed{\mathbf H\mathbf c_j=E_j\mathbf c_j}
 \]
+
+- **Eigenvalue \(E_j\):** the energy of allowed orbital \(j\).
+- **Eigenvector \(\mathbf c_j\):** the coefficients of that orbital on all \(N\) atoms.
+- **Weight \(|c_{ij}|^2\):** the contribution of atomic orbital \(i\) to combined orbital \(j\), in our orthonormal basis.
+
+This is Schrödinger's equation expressed in a restricted basis of atomic orbitals. The matrix acts on the coefficients of the spatial function, so its eigenvector reconstructs an approximate orbital and its eigenvalue gives that orbital's energy.
+
+### Electronic energy from the occupied orbitals
+
+With one electron per atom, an even-\(N\) ring has \(N\) electrons. Each combined orbital holds two, so at zero temperature we fill the lowest \(N/2\) levels. For eight atoms, for example, the first four orbitals each hold two electrons:
+
+\[
+E_{\mathrm{el}}=2E_1+2E_2+2E_3+2E_4.
+\]
+
+For any even \(N\),
+
+\[
+\boxed{E_{\mathrm{el}}=2\left(E_1+E_2+\cdots+E_{N/2}\right)}
+\]
+
+The matrix supplies the allowed energies. The electron count tells us which of those energies to include. Adding every matrix entry, or adding every eigenvalue regardless of occupation, would give a different quantity.
 
 The procedure in NumPy:
 
-1. **Fill \(\mathbf H\)** with \(\varepsilon\) on the diagonal and \(-t\) for each neighbour pair, including the pair that closes the ring.
-2. **Solve** with \(\texttt{np.linalg.eigvalsh(H)}\), which returns the eigenvalues of a symmetric matrix in ascending order.
-3. **Fill** the lowest \(N/2\) levels and sum them twice.
-4. **Repeat** for pure Cu, pure Ag, and an alloy arrangement, and subtract.
+1. **Build \(\mathbf H\)** from the species and neighbour connections.
+2. **Solve** with \(\texttt{np.linalg.eigh(H)}\), which returns the ordered eigenvalues and the corresponding eigenvectors as columns.
+3. **Fill** the lowest \(N/2\) orbitals with two electrons each.
+4. **Add** their contributions \(2E_j\) to obtain \(E_{\mathrm{el}}\).
 
-For a pure ring, the eigenvalues are known exactly, \(E_m=\varepsilon-2t\cos(2\pi m/N)\) for \(m=0,1,\ldots,N-1\), which is a useful check on the code.
+This sum gives the electronic energy of our fixed-parameter model. A quantitative total-energy model also includes contributions such as short-range repulsion.
 
-![Energy levels of pure rings of \(N\) atoms. Two atoms give one bonding and one antibonding level. As \(N\) grows, the levels fill the range from \(-2t\) to \(+2t\), and for a large ring they form a continuous **band**. With one electron per atom, the lower half is filled up to the **Fermi level**.](../../../assets/L29-ring-to-band.png){#fig-ring-band width="100%" fig-alt="Left: columns of energy levels for rings of 2, 4, 8, 16 and 64 atoms, with the lower half coloured as filled. The levels spread between minus 2 and plus 2 and become dense. Right: a histogram of 2000 levels with a black curve that rises at both band edges, and a dashed Fermi level at zero."}
+### Energy change after swap using tight binding
 
-::: {.quarto-wasm-local notebook="l29_tight_binding.edit.py" title="Tight binding on a periodic ring: energy levels and the mixing enthalpy" height="760" loading="lazy" fullscreen="true"}
-**Static fallback.** For a 20-atom ring with \(t_{\mathrm{CuCu}}=1.2\) eV, \(t_{\mathrm{AgAg}}=0.9\) eV, \(t_{\mathrm{CuAg}}=0.8\) eV, and equal on-site energies, the alternating arrangement has \(\Delta H_{\text{mix}}\approx+316\) meV/atom and two separated blocks \(+24\) meV/atom. Raising \(\varepsilon_{\mathrm{Ag}}\) by 0.5 eV lowers both, to \(+261\) and \(+18\) meV/atom.
+At a fixed spacing, the binary model has five parameters: \(\varepsilon_{\mathrm{Cu}}\), \(\varepsilon_{\mathrm{Ag}}\), \(t_{\mathrm{CuCu}}\), \(t_{\mathrm{AgAg}}\), and \(t_{\mathrm{CuAg}}\). We set \(\varepsilon_{\mathrm{Cu}}=0\) to fix the energy zero.
+
+Exchange a neighbouring Cu and Ag while keeping their sites fixed. The on-site entries change if Cu and Ag have different on-site energies. Couplings to the atoms on either side can change too. Rebuild the matrix, solve for its orbitals, fill them with the same number of electrons, and subtract:
+
+\[
+\boxed{\Delta E_{\mathrm{swap}}=E_{\mathrm{el}}(\mathrm{after})-E_{\mathrm{el}}(\mathrm{before})}
+\]
+
+::: {.quarto-wasm-local notebook="l29_tight_binding.edit.py" title="Neighbouring Cu–Ag swap: ring, Hamiltonian, orbitals and density of states" height="1050" loading="lazy" fullscreen="true"}
+**Static fallback.** For eight atoms, the eight eigenvectors describe eight combined orbitals. A column of squared coefficients shows how one orbital is distributed over the eight atomic sites, and its entries sum to one. Only the four lowest orbitals are occupied. Their contributions \(2E_1,2E_2,2E_3,2E_4\) sum to the electronic energy before the swap. At the demo's default settings, exchanging sites 1 and 2 changes the electronic energy from approximately \(-8.59791\) to \(-8.60325\) eV, giving \(\Delta E_{\mathrm{swap}}\approx-0.00534\) eV.
 :::
 
-How the two kinds of parameters act, which you can test with the sliders:
+In the demo, begin with eight atoms and select a neighbouring Cu–Ag pair and an orbital number. Swipe left or right, or use the arrows, to compare the states before and after the swap. Each view connects three panels in one row:
 
-- **Weak unlike hopping** (\(t_{\mathrm{CuAg}}\) below the like hoppings): electrons gain less energy hopping across Cu–Ag bonds, so every unlike bond costs energy, \(\Delta H_{\text{mix}}>0\), and the metals separate. This is the Cu–Ag case.
-- **Different on-site energies:** electrons can lower their energy by moving from the higher level to the lower one, which needs unlike neighbours, so the alloy is favoured and \(\Delta H_{\text{mix}}\) drops.
-- **Two blocks:** small but positive, because the ring has two Cu–Ag interfaces. This is the interface cost of L28, coming from the electrons.
+- **Atomic ring:** Cu is blue and Ag is grey, with the selected bond marked in red.
+- **Hamiltonian:** the colour scale shows matrix entries in eV, and red outlines mark entries that change.
+- **Selected orbital:** the colour field shows the spatial amplitude, with its scale in the colourbar. The ring backbone and atomic sites remain visible across the whole orbital, and the title gives its energy.
 
-The bond energy \(\epsilon\) of L28 is exactly this kind of number: the extra energy per unlike bond. Tight binding gives it a mechanism.
+Below the row, the orbital-energy levels and density of states compare both arrangements on a shared energy axis. Dashed lines mark the Fermi energy, placed halfway between the highest occupied and lowest empty levels. The spatial amplitude adds localized s-like functions using the signed eigenvector coefficients:
 
-## The catch: who supplies \(\varepsilon\) and \(t\)?
+\[
+\psi_j(\mathbf r)=c_{1j}\phi_1(\mathbf r)+c_{2j}\phi_2(\mathbf r)+\cdots+c_{Nj}\phi_N(\mathbf r).
+\]
 
-Tight binding is fast and transparent, but the on-site energies and hoppings are parameters. They are fitted, to experiments or to more complete calculations, in the same way that L26's potentials and Assignment 2's Lennard–Jones parameters were fitted. Modern tight-binding programs such as xtb carry carefully fitted parameters for most of the periodic table and solve the same kind of matrix problem, with more orbitals per atom and the electrons' repulsion included [@bannwarth2019gfn2]. For a new element pair, a new crystal structure, or an unusual environment, the fitted values may not transfer.
+The model specifies the coefficients but does not supply radial functions. For the spatial picture, the demo uses identical decaying exponential shapes centred on the ring sites. This displays how LCAO combines the signed contributions. The shape scale is illustrative and does not enter the energy calculation. The spatial field uses purple for positive amplitude and orange for negative amplitude. A black contour marks a node. The ring sites are equally spaced on a circle. As the ring grows, the drawn atomic functions narrow to keep neighbouring sites distinguishable, and crowded labels are omitted.
 
-To calculate the mixing enthalpy of *any* pair without fitted parameters, we go one level lower, to quantum mechanics itself.
+### What does one coefficient mean?
 
-## Density functional theory: the electron density decides
+There are eight atomic functions, one centred on each atom, and eight combined orbitals of the ring. The two subscripts in \(c_{ij}\) distinguish these two lists:
 
-The full quantum description of \(N_e\) electrons is a wavefunction of all \(3N_e\) electron coordinates at once. For the 152 electrons of a four-atom CuAg cell (two Cu with 29 each and two Ag with 47 each), a grid with only ten points per coordinate would need \(10^{456}\) values, the same explosion of dimension as the configuration integrals of L27.
+- \(i\) identifies the **atom** whose function \(\phi_i\) contributes.
+- \(j\) identifies the **combined orbital** \(\psi_j\), ordered by increasing energy.
+- \(c_{ij}\) is the amplitude multiplying \(\phi_i\) when we construct \(\psi_j\).
 
-Density functional theory avoids this by working with a quantity we have used throughout this unit: a **density**. In L28, we replaced atoms by a composition field. Here we replace the many-electron wavefunction by the **electron density** \(n(\mathbf r)\), the number of electrons per volume at position \(\mathbf r\), a function of only three coordinates:
-
-- **The principle:** the ground-state electron density determines the energy of the system. Hohenberg and Kohn proved that, for given nuclear positions, the energy is a functional of \(n(\mathbf r)\), and the true density is the one that minimizes it [@hohenberg1964inhomogeneous].
-- **The practical method:** Kohn and Sham rewrote the problem as electrons moving independently in an effective potential that depends on the density itself [@kohn1965selfconsistent]. In atomic units,
+For example, before the default swap, the lowest orbital is approximately
 
 \[
 \begin{aligned}
-\left[-\tfrac12\nabla^2+v_{\text{eff}}[n](\mathbf r)\right]\psi_j(\mathbf r)&=\varepsilon_j\,\psi_j(\mathbf r),\\
-n(\mathbf r)&=\sum_j f_j\,|\psi_j(\mathbf r)|^2.
+\psi_1={}&0.347\phi_1+0.493\phi_2+0.493\phi_3+0.347\phi_4\\
+&+0.272\phi_5+0.252\phi_6+0.252\phi_7+0.272\phi_8.
 \end{aligned}
 \]
 
-The first line is again an eigenvalue problem, the continuous version of \(\mathbf H\mathbf c=E\mathbf c\). The second line fills the levels, with occupations \(f_j\), as we did in the tight-binding ring. The difference is that nothing is fitted. The effective potential contains the attraction of the nuclei, the electrostatic repulsion of the density, and an **exchange–correlation** term for the remaining quantum effects, which must be approximated. A common choice for metals is the PBE approximation [@perdew1996generalized].
+The coefficient \(c_{21}\approx0.493\) multiplies the atomic function on **site 2 in orbital 1**. In our orthonormal basis, its square is the probability weight assigned to that site:
 
-Because \(v_{\text{eff}}\) depends on \(n\), the equations are solved by iteration, like the fixed-point problems of [L06](../../02/L06/index.qmd):
+\[
+|c_{21}|^2\approx0.493^2\approx0.243.
+\]
+
+Thus about 24% of this orbital's weight lies on site 2. With two opposite-spin electrons occupying this orbital, it contributes about \(2(0.243)=0.486\) electrons to the population assigned to site 2. The rest of its weight lies on the other seven sites. The weights of one normalized orbital add to one.
+
+The signs describe how the atomic functions add. In \(\psi_1\), all eight coefficients have the same sign. In higher orbitals, some coefficients have opposite signs, so neighbouring contributions can cancel between atoms. The spatial picture shows this cancellation as a node. Atom colour always identifies the element: **Cu is blue and Ag is grey**. The purple–orange colour scale carries the signed amplitude information.
+
+### Why can we examine one orbital at a time?
+
+The Hamiltonian determines eight allowed spatial states. Each eigenvector gives one complete state of the ring, with its own energy:
+
+\[
+\mathbf H\mathbf c_1=E_1\mathbf c_1,\qquad
+\mathbf H\mathbf c_2=E_2\mathbf c_2,\qquad\ldots
+\]
+
+The real symmetric matrix gives mutually orthogonal eigenvectors. Applying \(\mathbf H\) to one of them multiplies that vector by its energy without introducing the others. This lets us examine each orbital separately: where its weight lies, where it has nodes, and what energy an electron in that state has. Selecting orbital 2 in the notebook uses the second column of coefficients to reconstruct \(\psi_2\) from the same eight atomic functions.
+
+**One selected orbital explains one part of the occupied electronic state.** Our eight electrons occupy four spatial orbitals, each with an ↑↓ pair. The energy diagram shows all eight allowed levels and colours the occupied levels blue. The orbital-number input selects one spatial state for inspection without changing which levels are occupied.
+
+### From four occupied orbitals to density and energy
+
+Site 2 receives electrons from all four occupied orbitals. Its total assigned population is
+
+\[
+p_2=2|c_{21}|^2+2|c_{22}|^2+2|c_{23}|^2+2|c_{24}|^2.
+\]
+
+The \(0.486\) electrons calculated above are just the first term. For site 2 before the default swap, the four contributions are approximately \(0.485+0.288+0.052+0.175=1.000\) electrons. With the default equal on-site energies, **each site has a total population of one electron, both before and after the swap**, even though the individual orbital weights change. Changing \(\varepsilon_{\mathrm{Ag}}-\varepsilon_{\mathrm{Cu}}\) lets us explore redistribution of the total populations.
+
+In a spatial description, the electron densities of the occupied orbitals add:
+
+\[
+\boxed{n(\mathbf r)=2|\psi_1(\mathbf r)|^2+2|\psi_2(\mathbf r)|^2
++2|\psi_3(\mathbf r)|^2+2|\psi_4(\mathbf r)|^2}
+\]
+
+Within each \(\psi_j\), we add the atomic amplitudes before squaring, which retains their reinforcement and cancellation. Across the occupied orbitals, we add their densities. Squaring \(\psi_1+\psi_2+\psi_3+\psi_4\) would describe a different state.
+
+The energy calculation likewise includes every occupied orbital:
+
+\[
+\boxed{E_{\mathrm{el}}=2E_1+2E_2+2E_3+2E_4}
+\]
+
+A swap changes the Hamiltonian and hence the allowed orbital shapes and energies. The total energy change requires the sum over the occupied levels. The default example demonstrates that this energy can change even when the total site populations remain unchanged.
+
+If levels are degenerate, their individual eigenvectors can be mixed within that equal-energy subspace. When those orbitals have the same occupation, their summed density and energy are unchanged by this choice.
+
+### From separate levels to a band
+
+Under **Model parameters (eV)**, set the on-site energy difference to zero and all three hoppings to 1 eV. This assigns \(\varepsilon=0\) and \(t=1\) eV to every site and link. Species labels then have no effect on the Hamiltonian, so swapping them leaves the energies unchanged. Increase the atom count from 8 to 128:
+
+- Each additional atomic basis function supplies one more allowed orbital.
+- The levels become more closely spaced within the same energy interval, approaching a **band** from \(-2t\) to \(+2t\).
+- The **density of states (DOS)** shows how many orbital energies lie in each energy interval. Its peaks develop near the band edges.
+
+The DOS curves are normalized per atom, so increasing \(N\) changes their shape rather than multiplying their overall scale. Each discrete level is drawn as a narrow Gaussian with the width selected under **DOS smoothing**. This width controls the display resolution. It does not change the eigenvalues or the occupied energy sum. The plot counts spatial orbitals, with an integral of one orbital per atom. Each spatial orbital can accommodate two opposite-spin electrons.
+
+The levels use a common vertical energy scale: blue for occupied and grey for empty. The demo fills the lowest \(N/2\) orbitals with two electrons each. For degenerate levels it uses the eigenvectors returned by the solver. The total electronic energy is independent of this choice, although individual orbital shapes can differ.
+
+## Who supplies the on-site energies and hoppings?
+
+Tight binding is fast and transparent, but its matrix entries are parameters. They can be fitted to experiments or more complete calculations, just as we fitted Lennard–Jones parameters in Assignment 2. Modern TB programs such as [xtb](https://github.com/grimme-lab/xtb) ([documentation](https://xtb-docs.readthedocs.io/en/latest/)) use more orbitals and include charge-dependent interactions, with fitted parameters covering many elements [@bannwarth2019gfn2]. Their transfer to a new structure or chemical environment still needs testing.
+
+![Extended tight-binding methods and their applications: conformational exploration, reaction pathways and molecular spectra [@bannwarth2021extended].](../../../assets/xtb-applications.png){#fig-xtb-example width="50%" fig-alt="Extended tight-binding applications, including molecular structures, conformer exploration, reaction pathways and mass spectra."}
+
+To obtain energies without supplying these five pair-specific parameters, we can solve an electronic-structure problem using the element identities, nuclear positions, and cell as inputs. Hold the nuclei fixed while finding the electronic ground state, then repeat for another arrangement. This is the Born–Oppenheimer picture behind the potential-energy surface used by MC and MD.
+
+## Density functional theory: the electron density decides
+
+Our tight-binding matrix used fixed entries. In a metal, redistributing electrons also changes the electric potential experienced by other electrons. A more complete calculation must account for that feedback. A many-electron wavefunction describes all electron coordinates together, while density functional theory organizes the ground-state energy around the electron density.
+
+The **electron density** \(n(\mathbf r)\) is the number of electrons per volume at position \(\mathbf r\), a function of three spatial coordinates. Its integral over the system gives the electron count. The foundational result is that the ground-state density determines the ground-state energy, and the correct density minimizes the energy functional [@hohenberg1964inhomogeneous].
+
+Kohn and Sham introduced a practical construction using auxiliary one-electron orbitals in an effective potential [@kohn1965selfconsistent]. In atomic units, where electron mass, charge, and quantum constants are absorbed into the units,
+
+\[
+\begin{aligned}
+\left[-\tfrac12\nabla^2+v_{\mathrm{eff}}[n](\mathbf r)\right]\psi_j(\mathbf r)
+&=E_j\psi_j(\mathbf r),\\
+n(\mathbf r)&=f_1|\psi_1(\mathbf r)|^2+
+f_2|\psi_2(\mathbf r)|^2+\cdots.
+\end{aligned}
+\]
+
+- \(\psi_j\) is an auxiliary orbital and \(E_j\) its eigenvalue.
+- \(f_j\) is its occupation, between zero and two in this spin-paired description.
+- The differential operator and potential form a continuous counterpart of the tight-binding matrix.
+- The potential includes nuclear attraction, mean electrostatic electron repulsion, and an **exchange–correlation** term for the remaining quantum contributions.
+
+The exchange–correlation energy must be approximated in practical calculations. PBE is one widely used approximation [@perdew1996generalized]. Thus DFT avoids supplying fitted Cu–Ag hopping parameters, while retaining approximation and numerical errors that need assessment.
+
+### Self-consistency: the density changes its own matrix
+
+Because \(v_{\mathrm{eff}}\) depends on \(n\), solving once is insufficient. The output density must agree with the density used to build the potential. This is a fixed-point problem, connecting to [L06](../../02/L06/index.qmd):
 
 1. **Guess** a density \(n(\mathbf r)\).
-2. **Build** \(v_{\text{eff}}[n]\) and solve the eigenvalue problem.
-3. **Fill** the lowest levels to get a new density.
-4. **Mix** the new density with the old and repeat until it stops changing.
+2. **Build** \(v_{\mathrm{eff}}[n]\) and solve the eigenvalue problem.
+3. **Fill** the states to obtain a new density.
+4. **Mix** the new density with the old and repeat until the residual meets the tolerance.
 
-The same loop can be tried on the tight-binding ring. Let the on-site energy of each atom rise when it holds extra electrons, \(\varepsilon_i=\varepsilon_i^0+U(n_i-1)\), so the matrix depends on its own solution. The notebook below guesses the electron count on each atom, builds \(\mathbf H\), solves it, and mixes the new counts with the old ones, exactly the four steps above.
+We can illustrate this feedback on the tight-binding ring. Let the on-site energy rise when an atom holds extra electrons:
 
-::: {.quarto-wasm-local notebook="l29_self_consistency.edit.py" title="A self-consistent tight-binding ring: guess, solve, mix, repeat" height="600" loading="lazy" fullscreen="true"}
-**Static fallback.** For an alternating Cu–Ag ring with \(\varepsilon_{\mathrm{Ag}}-\varepsilon_{\mathrm{Cu}}=1\) eV and \(U=2\) eV, mixing with \(\alpha=0.3\) converges in 18 iterations, with 1.21 electrons on each Cu and 0.79 on each Ag. Without the repulsion (\(U=0\)), Cu would hold 1.45 electrons, so the feedback reduces the charge transfer. With \(\alpha=1\), the loop oscillates and does not converge.
+\[
+\varepsilon_i(n)=\varepsilon_i^0+U(n_i-1),
+\qquad U>0.
+\]
+
+The eigenvectors supply the site populations:
+
+\[
+n_i=2\left(|c_{i1}|^2+|c_{i2}|^2+\cdots+|c_{i,N/2}|^2\right).
+\]
+
+The first index identifies the atom and the second identifies an occupied state. Adding all populations must recover the \(N\) electrons. The new populations change the diagonal entries of \(\mathbf H\), so another eigenvalue solve is required.
+
+::: {.quarto-wasm-local notebook="l29_self_consistency.edit.py" title="Self-consistency animation: input density, Hamiltonian and output density" height="900" loading="lazy" fullscreen="true"}
+**Static fallback.** For the alternating eight-site Cu–Ag ring with \(\varepsilon_{\mathrm{Ag}}^0-\varepsilon_{\mathrm{Cu}}^0=1\) eV and \(U=2\) eV, the first solve moves electrons toward Cu. Mixing the output back into the input raises the Cu on-site energies, opposing further accumulation. With \(\alpha=0.3\), both residuals fall below \(10^{-6}\) in 35 iterations, with about 1.25 electrons on each Cu and 0.75 on each Ag. Without feedback (\(U=0\)), Cu would hold about 1.48 electrons. With \(\alpha=1\), the loop oscillates and does not converge within 60 iterations.
 :::
 
-![The same loop in a real DFT calculation of the CuAg cell (GPAW). The change in the density falls with each iteration until it is below the tolerance.](../../../assets/L29-scf.png){#fig-scf width="55%" fig-alt="A line plot of the logarithm of the density change against iteration number, falling from about minus 1.4 at iteration 2 to about minus 3.1 at iteration 8, with one small rise at iteration 7."}
+The spatial panels use the same illustrative cusp-shaped functions as the orbital demo. The occupied orbital squares are added, and each density sketch is normalized to \(N\) electrons. The matrix update uses the site populations \(n_i\) calculated from the eigenvectors.
 
-![Valence electron density in the CuAg L1₀ cell from a PBE calculation, on a plane through Cu and Ag atoms, repeated twice in each direction. The bright rings are the d electrons around each nucleus. Between the atoms, a low and fairly uniform density remains: the shared s electrons of the metal.](../../../assets/L29-cuag-density.png){#fig-density width="60%" fig-alt="A square map of electron density with bright rings around four Ag sites and dimmer rings around Cu sites, separated by a dark, nearly uniform background between the atoms."}
+- **Play, pause, or select an iteration:** compare the input density, its Hamiltonian, and the output density. Both density panels share a fixed logarithmic Inferno scale, with black indicating zero density. Its upper limit is set from the density outside the drawn atom circles, keeping the hidden centre peaks from dominating the shading. The Hamiltonian uses a fixed, diverging symmetric-log scale to distinguish negative and positive entries while resolving changes near zero.
+- **Follow the back arrow:** the mixed correction is \(\Delta n=\alpha(n_{\mathrm{out}}-n_{\mathrm{in}})\). The arrow reports its largest magnitude and the largest resulting change to a diagonal matrix entry.
+- **Read the residual:** the curve measures the largest spatial-density mismatch relative to the initial density maximum. The convergence threshold is \(10^{-6}\). The solver also checks the site-population mismatch.
+- **Compare mixing fractions:** try \(\alpha=1\) to see oscillation, then restore \(\alpha=0.3\). These are electronic solver iterations at fixed nuclei.
 
-In a periodic crystal, the orbitals \(\psi_j\) repeat from cell to cell up to a phase, so the calculation needs only one cell, a set of sample points for that phase (the **k-points**), and a finite set of plane waves to represent the orbitals. The periodic boundary that was a matrix corner in the tight-binding ring becomes the natural setting of the calculation. Codes such as Quantum ESPRESSO [@giannozzi2009quantum], GPAW [@mortensen2024gpaw], and SPARC [@xu2021sparc] solve exactly this problem, with different ways of representing the orbitals.
+When different mixing fractions reach the same fixed point, the final populations should agree.
 
-The output that corresponds to @fig-ring-band is the **density of states**: how many electron levels the crystal has at each energy. For real Cu and Ag, it shows the narrow d bands of @fig-orbitals sitting below a low, flat s band that crosses the Fermi level.
+### What a DFT code returns
 
-![Density of states of fcc Cu and Ag from PBE. The tall peaks are the d bands, filled and below the Fermi level. The Ag 4d band lies about 2 eV deeper than the Cu 3d band. The low, flat part around the Fermi level comes from the shared s electrons.](../../../assets/L29-dos.png){#fig-dos width="70%" fig-alt="Two density-of-states curves. The Cu curve has a tall band of peaks between about minus 5 and minus 1.5 eV. The Ag curve has its band between about minus 6.5 and minus 3 eV. Both are low and flat near the Fermi level at zero."}
+Codes such as GPAW [@mortensen2024gpaw], Quantum ESPRESSO [@giannozzi2009quantum], and SPARC [@xu2021sparc] perform this electronic calculation with different numerical representations. For a periodic crystal, the inputs include the cell and element identities as well as nuclear positions. Numerical settings control the spatial resolution and the sampling of electronic states across the repeating crystal.
+
+![The self-consistency loop in a GPAW calculation of the CuAg cell. The density-change measure falls overall as the iteration proceeds.](../../../assets/L29-scf.png){#fig-scf width="55%" fig-alt="The logarithm of the density change decreases over eight iterations, with a small rise near the end."}
+
+![Valence electron density in the CuAg L1₀ cell from PBE, on a plane through Cu and Ag atoms, repeated twice in each direction. Density is concentrated around the atoms and extends into the space between them. This total valence-density map does not separate s and d contributions.](../../../assets/L29-cuag-density.png){#fig-density width="60%" fig-alt="A periodic density map with concentrated density around labelled Cu and Ag sites and lower density between the sites."}
+
+::: {.callout-note collapse="true"}
+## Additional electronic output: the density of states
+
+A large crystal has many closely spaced electron levels. Their distribution is called the **density of states** (DOS): the number of available states per energy interval. The Fermi level marks the occupation boundary at zero electronic temperature. A DOS plot gives more detail about the electronic structure, while the MC acceptance rule uses a difference in total energies.
+
+![Total density of states of fcc Cu and Ag from PBE, with occupied states shaded and the Fermi level at zero. These curves do not separately resolve s and d contributions.](../../../assets/L29-dos.png){#fig-dos width="70%" fig-alt="Cu and Ag total density-of-states curves, with large peaks below zero energy and smaller nonzero values near zero."}
+
+Orbital-projected calculations are needed to quantify which parts come from s or d orbitals. The saved total DOS alone cannot establish that the low part is exclusively s-like.
+:::
 
 ## The Cu–Ag mixing enthalpy from DFT
 
-We calculated the energy of pure Cu, pure Ag, and three ordered Cu–Ag cells with GPAW, using PBE, plane waves up to 450 eV, and a 10 × 10 × 10 k-point grid. For each cell, the volume was varied and the minimum energy taken. The mixing enthalpy is then the same subtraction as in the tight-binding ring:
+The code returns a **total cell energy**, including nucleus–nucleus repulsion and corrections for electron interactions. It is not simply the sum of occupied Kohn–Sham eigenvalues: that sum counts some interaction contributions more than once. This total energy is the quantity needed for comparing atomic arrangements.
+
+The saved GPAW calculations use PBE, plane waves up to 450 eV, a \(10\times10\times10\) k-point grid, and 0.1 eV electronic occupation smearing. Smearing smooths the filling of closely spaced levels in a metal and is separate from the temperature used in the MC acceptance rule. The plane-wave cutoff controls the spatial detail represented in the orbitals. The k-point grid samples electronic states associated with the periodic crystal. For pure Cu, pure Ag, and three ordered Cu–Ag cells, the volume was varied and the minimum energy taken.
+
+At negligible pressure, differences between these minimized energies give a zero-temperature estimate of the mixing enthalpy. Let \(E_{\mathrm{Cu}}\) and \(E_{\mathrm{Ag}}\) be the pure-phase energies **per atom**, and \(x\) the Ag fraction.
+
+### Mixing enthalpy from total energies
 
 \[
-\Delta H_{\text{mix}}(x)=\frac{E(\text{cell})}{N}-\left[(1-x)\,E_{\mathrm{Cu}}+x\,E_{\mathrm{Ag}}\right].
+\boxed{\Delta H_{\mathrm{mix}}(x)=\frac{E(\mathrm{cell})}{N}
+-\left[(1-x)E_{\mathrm{Cu}}+xE_{\mathrm{Ag}}\right]}
 \]
 
-![Mixing enthalpy of Cu–Ag from PBE calculations on ordered four-atom fcc cells (Cu₃Ag, CuAg, CuAg₃). The grey curve is the regular-solution form \(\Omega x(1-x)\) with the average \(\Omega=0.38\) eV.](../../../assets/L29-mixing-enthalpy.png){#fig-mixing width="70%" fig-alt="A plot of mixing enthalpy against Ag fraction. Points at 0.25, 0.5 and 0.75 have values of plus 75, plus 95 and plus 67 meV per atom, all positive. A grey parabola peaking near 95 meV passes close to all three points."}
+![Mixing enthalpy of Cu–Ag from PBE calculations on ordered four-atom fcc cells. The grey curve is the regular-solution form \(\Omega x(1-x)\) with an average \(\Omega\approx0.38\) eV.](../../../assets/L29-mixing-enthalpy.png){#fig-mixing width="70%" fig-alt="Ordered Cu3Ag, CuAg, and CuAg3 cells have mixing enthalpies of about plus 75, plus 95, and plus 67 meV per atom, close to a positive regular-solution parabola."}
 
 How to read the result:
 
-- **All three values are positive**, so DFT predicts that Cu and Ag prefer to separate, from the electrons alone.
-- **The shape is close to \(\Omega x(1-x)\)**, the regular-solution enthalpy of L28, with \(\Omega\approx0.38\) eV per atom, or about 37 kJ/mol.
-- **Lattice constants:** 3.64 Å for Cu and 4.15 Å for Ag. The 14% size mismatch strains any mixed arrangement and adds to the positive \(\Delta H\).
+- **All three values are positive:** these ordered structures lie above the pure-phase reference at zero temperature in this calculation.
+- **The shape is close to \(\Omega x(1-x)\):** the three cells give an energy scale of \(\Omega\approx0.38\) eV per atom, about 37 kJ/mol.
+- **Lattice constants:** approximately 3.64 Å for Cu and 4.15 Å for Ag. Accommodating the different preferred spacings contributes to the energy of a mixed crystal.
 
-These numbers are an upper estimate. The atoms were kept on ideal fcc sites, only the volume was relaxed, and the cells are ordered, while a quenched alloy is random. Relaxing the atoms and averaging over random arrangements would lower \(\Omega\). That calculation follows the same steps with larger cells.
+The atoms were kept on ideal fcc sites and only the volume was relaxed. Allowing additional structural relaxation can lower each alloy energy. Replacing ordered cells by random arrangements changes the energies too, but does not guarantee a decrease. A quantitative free-energy model needs representative configurations, consistent reference calculations, and convergence checks on the cutoff and k-point sampling.
 
 ### Back to the lattice of L28
 
-On L28's square lattice, each atom has four neighbours, so \(\Omega=4\epsilon\) and \(\epsilon\approx\Omega/4\approx95\) meV. With the exact lattice result \(k_{\mathrm B}T_c\approx1.13\epsilon\), the model alloy would separate below about 1250 K. The real alloy melts at the eutectic, about 780 °C or 1050 K, before its solid miscibility gap can close, which is consistent with a large \(\Omega\). The chain is complete:
+DFT gives a total energy for each configuration. To use those results in L28's inexpensive lattice model, we make an additional approximation: describe the mixing enthalpy by \(\Omega x(1-x)\), then choose a nearest-neighbour bond penalty that reproduces it.
 
-- **DFT** gives \(\Delta H_{\text{mix}}\), and with it \(\Omega\) and \(\epsilon\).
-- **Lattice Monte Carlo** uses \(\epsilon\) in the Boltzmann factor of every swap.
-- **The phase field** uses \(\Omega\) in \(g(c)\) and the measured diffusivity in the mobility.
-- **MD** uses an EAM potential fitted to DFT energies and experimental data.
+On the square lattice, the random-alloy mean-field relation is \(\Omega=4\epsilon\). Thus \(\Omega\approx0.38\) eV would give \(\epsilon\approx95\) meV. This is a calibration of a simplified model, not a decomposition of the DFT energy into uniquely defined pair energies. The three ordered cells illustrate the energy scale but do not establish the random-alloy free energy or a quantitative transition temperature.
+
+There are two ways to return to Monte Carlo:
+
+- **Fit a bond model:** use DFT energy differences to choose \(\epsilon\), then evaluate local bond changes cheaply.
+- **Evaluate whole configurations:** compute \(E_{\mathrm{after}}-E_{\mathrm{before}}\) directly with DFT or a more affordable approximation to its energy surface.
+
+The second route retains sensitivity to the atomic environment beyond a count of unlike neighbours. Its cost motivates a learned potential.
+
+## Learned energies: MACE inside Monte Carlo
+
+A DFT calculation solves for electrons at every new atomic arrangement. MC may need millions of proposed swaps. Can we learn the relation between an arrangement and its total energy, then use that relation repeatedly?
+
+Assignment 2 already used this idea in a small model: fit an energy function to reference cluster energies. A machine-learned interatomic potential allows a much more flexible dependence on the surrounding atoms. One common construction adds contributions associated with local atomic environments [@behler2007generalized]:
+
+\[
+\boxed{
+\begin{aligned}
+E_{\boldsymbol\theta}(\mathbf R,\mathbf Z)
+&=e_{\boldsymbol\theta}(\mathcal N_1)
++e_{\boldsymbol\theta}(\mathcal N_2)+\cdots+
+e_{\boldsymbol\theta}(\mathcal N_N),\\
+\mathbf F_i&=-\nabla_{\mathbf R_i}E_{\boldsymbol\theta}.
+\end{aligned}
+}
+\]
+
+- \(\mathbf R\) contains the nuclear positions and \(\mathbf Z\) the element identities. A periodic calculation also needs the cell.
+- \(\mathcal N_i\) describes atom \(i\)'s neighbourhood: elements, distances, and angular information within the model's range.
+- \(\boldsymbol\theta\) contains parameters fitted to reference total energies and often forces.
+- The individual \(e_{\boldsymbol\theta}\) terms are model contributions. DFT does not supply a unique measured energy for each atom.
+
+MACE is a model of this kind. It combines information about neighbouring atoms while building in the required behaviour under rotations, and can be trained on electronic-structure data [@batatia2022mace]. Pretrained MACE models provide a starting point across many elements [@batatia2025foundation]. Their predictions still need testing for the particular alloy, temperature, and structures we intend to sample. Including Cu and Ag in a model's element list does not establish accurate Cu–Ag mixing energies.
+
+### A complete energy evaluation for every swap
+
+Consider a fixed-composition Cu–Ag crystal at fixed positions and cell. Replacing the bond-count energy by MACE leaves the Metropolis procedure intact:
+
+1. Choose one Cu site and one Ag site uniformly, then exchange their identities to form a trial configuration.
+2. Evaluate the **total** MACE energy of that trial configuration.
+3. Subtract the cached energy of the current configuration.
+4. Accept with the probability below. On acceptance, retain the trial species and energy. On rejection, retain the previous species and energy.
+
+\[
+\boxed{P_{\mathrm{acc}}=\min\!\left[1,\exp\!\left(-\frac{\Delta E_{\mathrm{MACE}}}{k_{\mathrm B}T}\right)\right]}
+\]
+
+This proposal is symmetric because the reverse swap has the same selection probability. The simulation samples the Boltzmann distribution of the chosen MACE model on these fixed sites. Atomic displacements can be added as separate symmetric trial moves if positional relaxation is part of the ensemble. Minimizing after every swap would change the sampled problem and cannot be inserted as a free replacement for those moves.
+
+A GPU can evaluate several configurations together. A straightforward parallel strategy is to run independent MC chains and batch one trial configuration from each chain. Each chain still makes its own sequential acceptance decision. Neighbouring swaps within one chain generally interact through the learned model, so accepting them independently from stale energies would change the transition probabilities.
+
+During a run, streamed snapshots can show the species arrangement alongside energy, acceptance fraction, and unlike-neighbour fraction. The scientifically useful speed is the number of effectively independent samples per second. GPU batching may improve energy-evaluation throughput, while streaming makes progress visible. Neither guarantees faster equilibration.
+
+### Does the learned energy preserve the MC decision?
+
+For selected Cu–Ag arrangements, compare MACE and DFT **swap-energy differences** on identical positions and cells. Include mixed environments and Cu-rich/Ag-rich interfaces, since those are the environments the simulation must traverse. An energy error per atom that looks small can still change a swap decision.
+
+For an uphill move, if the predicted energy difference has an error \(\delta\), and both predicted and reference moves remain uphill, the ratio of their acceptance probabilities is
+
+\[
+\frac{\exp[-(\Delta E+\delta)/(k_{\mathrm B}T)]}
+{\exp[-\Delta E/(k_{\mathrm B}T)]}
+=\exp[-\delta/(k_{\mathrm B}T)].
+\]
+
+At 800 K, \(k_{\mathrm B}T\approx0.069\) eV. A \(+0.05\) eV error reduces that factor to about \(0.48\) of its reference value. Validation must therefore resolve the energy differences relevant to sampling, as well as the broad energy range of the training data.
 
 ## What to keep
 
-- In a metal, the outer s electrons spread to the neighbours, so their energy depends on which atoms surround them.
-- Tight binding writes this as a matrix of on-site energies and hoppings. Its eigenvalues are the electron levels, and filling them gives the energy of an arrangement.
-- A weak unlike hopping makes \(\Delta H_{\text{mix}}\) positive and drives separation. A difference in on-site energies favours mixing.
-- DFT removes the fitted parameters by working with the electron density. The Kohn–Sham equations are an eigenvalue problem solved to self-consistency.
-- PBE gives \(\Delta H_{\text{mix}}\approx+95\) meV/atom for CuAg, close to \(\Omega x(1-x)\) with \(\Omega\approx0.38\) eV, the number that L27 and L28 needed.
+- In a metal, outer electrons extend to neighbouring atoms, so their energy depends on the surrounding species and positions.
+- Tight binding writes this dependence as a matrix. Eigenvalues give allowed electron energies, and eigenvectors give amplitudes across atoms.
+- The toy occupied-level sum is an electronic contribution. DFT supplies a total energy with the additional interaction terms accounted for.
+- The Kohn–Sham equations require self-consistency because the density changes the potential that determines the states.
+- DFT energy differences can calibrate a lattice model or train a learned potential. MACE-based MC uses whole-configuration energy differences in the same Metropolis rule.
 
 ## Check your understanding
 
-1. In the tight-binding matrix of a ring, which entries make the boundary periodic? What would change for an open chain?
-2. A 4-atom ring has equal on-site energies and hopping \(t\). Use \(E_m=\varepsilon-2t\cos(2\pi m/4)\) to find its band energy with four electrons.
-3. In the notebook, set all three hoppings equal and raise \(\varepsilon_{\mathrm{Ag}}\). What happens to \(\Delta H_{\text{mix}}\), and why?
-4. Why does DFT need to iterate, while the tight-binding ring did not?
-5. Using \(\Omega=0.38\) eV and \(\Omega=4\epsilon\), what is the acceptance probability at 800 K of a swap that creates two extra unlike bonds?
+1. In the tight-binding ring, which matrix entries make the boundary periodic? Which entries can change when Cu and Ag exchange sites?
+2. A four-atom ring has levels \(-2t,0,0,2t\). What is its electronic energy with four electrons? What information would an eigenvector add?
+3. In the notebook, set all three hoppings equal and both on-site energies equal. Can exchanging species change the electronic energy?
+4. Why does the density-dependent matrix need iteration, while the fixed-parameter tight-binding matrix did not?
+5. A MACE swap costs 0.10 eV. What is its acceptance probability at 800 K? How would a 0.05 eV overestimate change that probability?
+6. Why can trials from independent MC chains be batched, while overlapping swaps in one chain cannot simply be accepted independently?
+7. Which features of the atomic radial distributions support using the outer s orbitals as the starting point for our model?
 
 ## Next
 
-![Unit 6 in one picture. The DFT mixing enthalpy supplies the bond energy for every Monte Carlo swap and the \(\Omega\) in the free energy of the composition field, and both produce the separated patterns that the Cu–Ag micrographs show.](../../../assets/L29-unit-chain.png){#fig-chain width="100%" fig-alt="Four panels joined by arrows: the DFT mixing-enthalpy parabola, a Monte Carlo lattice with winding Cu-rich and Ag-rich bands, a smooth composition field with the same bands, and an SEM image of a Cu–Ag eutectic."}
-
-This completes Unit 6. A Cu–Ag alloy that separates on cooling needed three models: Monte Carlo swaps to reach the slow hops, a composition field to reach real lengths and times, and an electronic calculation to supply the energy that drives both.
+This completes Unit 6. Monte Carlo samples arrangements beyond the time window accessible to MD. A composition field describes patterns beyond the size of an atomistic cell. Electronic calculations supply energy references, and learned potentials make repeated energy evaluations more affordable. Each representation retains the information needed for its materials question.

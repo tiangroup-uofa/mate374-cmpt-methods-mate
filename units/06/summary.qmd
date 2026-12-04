@@ -28,9 +28,10 @@ Molecular dynamics follows atoms through time inside one window of length and ti
 - [E · Explain]{.prep-label .prep-explain} Compare the particles, interconnected regions, and mixed arrangements seen at different temperatures and Ag fractions.
 - [N · Recognize]{.prep-label .prep-recognize} Identify what is averaged into a composition field and why Ag gained in one region must come from elsewhere.
 
-## [L29 · The atomistic data revolution](L29/index.qmd)
+## [L29 · Atomistic methods](L29/index.qmd)
 
-- [R · Recall]{.prep-label .prep-recall} Recall that reference energies and forces come from electronic structure calculations at fixed nuclei, and that forces are the negative position derivatives of that energy.
-- [E · Explain]{.prep-label .prep-explain} Explain why energies alone constrain a flexible atomic model weakly, and what force values add.
-- [P · Practice]{.prep-label .prep-practice} Check a supplied force component against a central-difference energy derivative, using several sensible spacings.
-- [N · Recognize]{.prep-label .prep-recognize} Recognize density functional theory, symmetry-function and machine-learned potentials, and validation by structure family, with their lecture sections.
+- [R · Recall]{.prep-label .prep-recall} Identify the on-site and hopping entries of a tight-binding ring, and distinguish an eigenvalue from an eigenvector.
+- [P · Practice]{.prep-label .prep-practice} Fill the lowest electron levels before and after a Cu–Ag swap and calculate the electronic energy change.
+- [E · Explain]{.prep-label .prep-explain} Explain why electron redistribution changes the effective potential and requires a self-consistent solution.
+- [N · Recognize]{.prep-label .prep-recognize} Distinguish the toy electronic energy, a DFT total energy, and a learned energy used in the Metropolis rule.
+- [P · Practice]{.prep-label .prep-practice} Calculate how a swap-energy error changes an uphill move's acceptance probability at a specified temperature.

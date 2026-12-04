@@ -25,10 +25,10 @@ def orbitals():
         r = np.array(d[sym]["r_angstrom"])
         for k, ls in zip(shells, ("-", "--")):
             p = np.array(d[sym][k]["P"])
-            a.plot(r, p, ls, color=col, lw=1.8, label=f"{k}   ε = {d[sym][k]['e_eV']:.1f} eV")
+            a.plot(r, p, ls, color=col, lw=1.8, label=k)
         a.axvline(nn / 2, color="0.5", lw=0.8, ls=":")
         a.text(nn / 2 + 0.06, 1.05, "half the distance\nto a neighbour", fontsize=8, color="0.35")
-        a.set(xlim=(0, 4), xlabel="distance from the nucleus, r (Å)", title=f"{sym} atom (PBE, non-relativistic)")
+        a.set(xlim=(0, 4), xlabel="distance from the nucleus, r (Å)", title=f"{sym} atom")
         a.legend(frameon=False, fontsize=9)
         a.spines[["top", "right"]].set_visible(False)
     ax[0].set_ylabel("radial probability density (1/Å)")
@@ -113,15 +113,15 @@ def dimer():
                         arrowprops=dict(arrowstyle="-|>", color="k", lw=1.0, mutation_scale=8))
         ax.text(x0 + 0.3, ea + 0.15, a, ha="center", fontsize=10, color=col_a)
         ax.text(x0 + 2.7, eb + 0.15, b, ha="center", fontsize=10, color=col_b)
-        ax.text(x0 + 1.5, hi + 0.2, f"+{tt:g} eV", ha="center", fontsize=9)
-        ax.text(x0 + 1.5, lo - 0.45, f"−{tt:g} eV", ha="center", fontsize=9)
-        ax.text(x0 + 1.5, -2.3, f"{pair}\nbond energy {gains[pair]:+.1f} eV".replace("-", "−"), ha="center", fontsize=10)
+        ax.text(x0 + 1.5, hi + 0.2, f"antibonding\n+{tt:g} eV", ha="center", fontsize=9)
+        ax.text(x0 + 1.5, lo - 0.25, f"bonding\n−{tt:g} eV", ha="center", va="top", fontsize=9)
+        ax.text(x0 + 1.5, -2.6, f"{pair}\nelectronic energy {gains[pair]:+.1f} eV".replace("-", "−"), ha="center", fontsize=10)
         x0 += 3.8
-    ax.set(xlim=(-0.4, x0 - 0.6), ylim=(-2.7, 1.8), ylabel="electron energy (eV)")
+    ax.set(xlim=(-0.4, x0 - 0.6), ylim=(-3.1, 2.1), ylabel="electron energy (eV)")
     ax.set_xticks([])
     ax.spines[["top", "right", "bottom"]].set_visible(False)
     eps_mix = gains["Cu–Ag"] - 0.5 * (gains["Cu–Cu"] + gains["Ag–Ag"])
-    ax.set_title(f"two electrons in the bonding level · ε = E(Cu–Ag) − ½[E(Cu–Cu) + E(Ag–Ag)] = {eps_mix:+.1f} eV",
+    ax.set_title(f"two electrons per pair · electronic unlike-pair penalty = {eps_mix:+.1f} eV",
                  fontsize=10)
     fig.tight_layout()
     fig.savefig(ASSETS / "L29-dimer-levels.png", dpi=300)
@@ -169,11 +169,9 @@ def dos():
     ax.axvline(0, color="k", lw=0.8, ls="--")
     ax.set_ylim(0, 2.8)
     ax.text(0.15, 2.55, "Fermi level", fontsize=8)
-    ax.annotate("Ag 4d band", (-4.6, 2.05), (-8.6, 2.45), fontsize=8, color=AG, arrowprops=dict(arrowstyle="->", color=AG, lw=0.7))
-    ax.annotate("Cu 3d band", (-1.8, 2.3), (-3.6, 2.6), fontsize=8, color=CU, arrowprops=dict(arrowstyle="->", color=CU, lw=0.7))
-    ax.text(1.0, 0.45, "s electrons:\nlow, flat", fontsize=8, color="0.3")
+    # Stored data are total DOS, not orbital-projected s/d contributions.
     ax.set(xlim=(-9, 4), xlabel="electron energy − Fermi level (eV)", ylabel="density of states (1/eV)",
-           title="d band of Ag lies deeper than d band of Cu")
+           title="total density of states: fcc Cu and Ag")
     ax.legend(frameon=False)
     ax.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
