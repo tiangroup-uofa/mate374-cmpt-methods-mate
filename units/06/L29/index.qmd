@@ -55,6 +55,8 @@ For fixed nuclei, the **time-independent Schrödinger equation** relates an allo
 - \(\hat H\), the **Hamiltonian operator**, accounts for kinetic energy and the potential energy from the surroundings.
 - \(E\) is the energy of this state.
 
+![Schrödinger's equation supplies the starting point. Dirac emphasized the difficulty of applying quantum laws to many interacting particles. The labels paraphrase these ideas.](../../../assets/L29-schrodinger-dirac.svg){#fig-quantum-portraits width="80%" fig-alt="Portraits of Erwin Schrödinger and Paul Dirac beside the stationary Schrödinger equation and the difficulty of solving the interacting many-electron problem."}
+
 Solving this equation gives both an energy and a spatial distribution. How can we turn a problem involving a function of position into a matrix problem we know how to solve?
 
 ::: {.callout-note collapse="true"}
@@ -64,6 +66,14 @@ An **orbital** is a spatial description of a possible state of one electron. We 
 
 An s orbital has a spherically symmetric probability density. Its distribution extends over a range of distances, as the radial curves show. An electron in an isolated-atom orbital has an associated energy because it has kinetic energy and is attracted to the nucleus. Bringing in another nucleus changes those interactions. The spatial distribution that an electron can occupy, and the energy associated with it, must therefore be reconsidered for the pair.
 
+:::
+
+## Level 1: Tight binding (TB) / LCAO theory of atoms
+
+::: {.callout-tip}
+## TB has its core in the eigenvalue problem!
+
+The orbital energies and coefficients come from the eigenvalue problem in [Lecture 16](../../03/L16/index.qmd#the-eigenvalue-problem).
 :::
 
 ### Two atoms: a linear combination of atomic orbitals
@@ -201,7 +211,7 @@ The electronic pair energies are \(-2.4\), \(-1.8\), and \(-1.6\) eV. The unlike
 
 This illustrates how different orbital couplings can produce an unlike-neighbour penalty. In a metal, an atom has several neighbours, so we next allow the combined orbitals to extend across many atoms.
 
-## Tight binding: the electron problem as a matrix
+### Tight binding: the electron problem as a matrix
 
 We can extend the two-atom idea to many atoms while keeping the same two contributions: the energy associated with an electron staying on an atom and the coupling that lets it hop to a neighbour. This is our **tight-binding (TB)** model [@slater1954simplified].
 
@@ -310,7 +320,8 @@ Below the row, the orbital-energy levels and density of states compare both arra
 
 The model specifies the coefficients but does not supply radial functions. For the spatial picture, the demo uses identical decaying exponential shapes centred on the ring sites. This displays how LCAO combines the signed contributions. The shape scale is illustrative and does not enter the energy calculation. The spatial field uses purple for positive amplitude and orange for negative amplitude. A black contour marks a node. The ring sites are equally spaced on a circle. As the ring grows, the drawn atomic functions narrow to keep neighbouring sites distinguishable, and crowded labels are omitted.
 
-### What does one coefficient mean?
+::: {.callout-note collapse="true"}
+## What does one coefficient mean?
 
 There are eight atomic functions, one centred on each atom, and eight combined orbitals of the ring. The two subscripts in \(c_{ij}\) distinguish these two lists:
 
@@ -336,8 +347,10 @@ The coefficient \(c_{21}\approx0.493\) multiplies the atomic function on **site 
 Thus about 24% of this orbital's weight lies on site 2. With two opposite-spin electrons occupying this orbital, it contributes about \(2(0.243)=0.486\) electrons to the population assigned to site 2. The rest of its weight lies on the other seven sites. The weights of one normalized orbital add to one.
 
 The signs describe how the atomic functions add. In \(\psi_1\), all eight coefficients have the same sign. In higher orbitals, some coefficients have opposite signs, so neighbouring contributions can cancel between atoms. The spatial picture shows this cancellation as a node. Atom colour always identifies the element: **Cu is blue and Ag is grey**. The purple–orange colour scale carries the signed amplitude information.
+:::
 
-### Why can we examine one orbital at a time?
+::: {.callout-note collapse="true"}
+## Why can we examine one orbital at a time?
 
 The Hamiltonian determines eight allowed spatial states. Each eigenvector gives one complete state of the ring, with its own energy:
 
@@ -349,8 +362,10 @@ The Hamiltonian determines eight allowed spatial states. Each eigenvector gives 
 The real symmetric matrix gives mutually orthogonal eigenvectors. Applying \(\mathbf H\) to one of them multiplies that vector by its energy without introducing the others. This lets us examine each orbital separately: where its weight lies, where it has nodes, and what energy an electron in that state has. Selecting orbital 2 in the notebook uses the second column of coefficients to reconstruct \(\psi_2\) from the same eight atomic functions.
 
 **One selected orbital explains one part of the occupied electronic state.** Our eight electrons occupy four spatial orbitals, each with an ↑↓ pair. The energy diagram shows all eight allowed levels and colours the occupied levels blue. The orbital-number input selects one spatial state for inspection without changing which levels are occupied.
+:::
 
-### From four occupied orbitals to density and energy
+::: {.callout-note collapse="true"}
+## From four occupied orbitals to density and energy
 
 Site 2 receives electrons from all four occupied orbitals. Its total assigned population is
 
@@ -378,8 +393,10 @@ The energy calculation likewise includes every occupied orbital:
 A swap changes the Hamiltonian and hence the allowed orbital shapes and energies. The total energy change requires the sum over the occupied levels. The default example demonstrates that this energy can change even when the total site populations remain unchanged.
 
 If levels are degenerate, their individual eigenvectors can be mixed within that equal-energy subspace. When those orbitals have the same occupation, their summed density and energy are unchanged by this choice.
+:::
 
-### From separate levels to a band
+::: {.callout-note collapse="true"}
+## From separate levels to a band
 
 Under **Model parameters (eV)**, set the on-site energy difference to zero and all three hoppings to 1 eV. This assigns \(\varepsilon=0\) and \(t=1\) eV to every site and link. Species labels then have no effect on the Hamiltonian, so swapping them leaves the energies unchanged. Increase the atom count from 8 to 128:
 
@@ -390,8 +407,9 @@ Under **Model parameters (eV)**, set the on-site energy difference to zero and a
 The DOS curves are normalized per atom, so increasing \(N\) changes their shape rather than multiplying their overall scale. Each discrete level is drawn as a narrow Gaussian with the width selected under **DOS smoothing**. This width controls the display resolution. It does not change the eigenvalues or the occupied energy sum. The plot counts spatial orbitals, with an integral of one orbital per atom. Each spatial orbital can accommodate two opposite-spin electrons.
 
 The levels use a common vertical energy scale: blue for occupied and grey for empty. The demo fills the lowest \(N/2\) orbitals with two electrons each. For degenerate levels it uses the eigenvectors returned by the solver. The total electronic energy is independent of this choice, although individual orbital shapes can differ.
+:::
 
-## Who supplies the on-site energies and hoppings?
+### Who supplies the on-site energies and hoppings?
 
 Tight binding is fast and transparent, but its matrix entries are parameters. They can be fitted to experiments or more complete calculations, just as we fitted Lennard–Jones parameters in Assignment 2. Modern TB programs such as [xtb](https://github.com/grimme-lab/xtb) ([documentation](https://xtb-docs.readthedocs.io/en/latest/)) use more orbitals and include charge-dependent interactions, with fitted parameters covering many elements [@bannwarth2019gfn2]. Their transfer to a new structure or chemical environment still needs testing.
 
@@ -399,11 +417,19 @@ Tight binding is fast and transparent, but its matrix entries are parameters. Th
 
 To obtain energies without supplying these five pair-specific parameters, we can solve an electronic-structure problem using the element identities, nuclear positions, and cell as inputs. Hold the nuclei fixed while finding the electronic ground state, then repeat for another arrangement. This is the Born–Oppenheimer picture behind the potential-energy surface used by MC and MD.
 
-## Density functional theory: the electron density decides
+## Level 2: Density functional theory (DFT)
+
+::: {.callout-tip}
+## DFT self-consistency is a fixed-point iteration!
+
+The input density must reproduce itself after solving for the orbitals. This is the fixed-point idea from [Lecture 6](../../02/L06/index.qmd#generalizing-to-fixed-point-iteration), now applied to an electron density.
+:::
 
 Our tight-binding matrix used fixed entries. In a metal, redistributing electrons also changes the electric potential experienced by other electrons. A more complete calculation must account for that feedback. A many-electron wavefunction describes all electron coordinates together, while density functional theory organizes the ground-state energy around the electron density.
 
 The **electron density** \(n(\mathbf r)\) is the number of electrons per volume at position \(\mathbf r\), a function of three spatial coordinates. Its integral over the system gives the electron count. The foundational result is that the ground-state density determines the ground-state energy, and the correct density minimizes the energy functional [@hohenberg1964inhomogeneous].
+
+![From a many-electron wavefunction to the Kohn–Sham construction. The density depends on three spatial coordinates, while auxiliary orbitals provide a practical route to calculating it. Portraits: Schrödinger, National Digital Archives of Poland; Kohn, Markus Pössel ([CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)); Sham, [UC San Diego](https://physics.ucsd.edu/people/profile/218).](../../../assets/L29-wavefunction-to-dft.svg){#fig-ks-portraits width="100%" fig-alt="Schrödinger and a wavefunction of all electron positions on the left; Walter Kohn and Lu Jeu Sham with the density, effective potential and one-electron orbitals on the right."}
 
 Kohn and Sham introduced a practical construction using auxiliary one-electron orbitals in an effective potential [@kohn1965selfconsistent]. In atomic units, where electron mass, charge, and quantum constants are absorbed into the units,
 
@@ -431,6 +457,8 @@ Because \(v_{\mathrm{eff}}\) depends on \(n\), solving once is insufficient. The
 2. **Build** \(v_{\mathrm{eff}}[n]\) and solve the eigenvalue problem.
 3. **Fill** the states to obtain a new density.
 4. **Mix** the new density with the old and repeat until the residual meets the tolerance.
+
+![The Kohn–Sham self-consistency cycle, reused from the guest lecture. Here the density sum runs over occupied spin orbitals; in our spin-paired notation, the occupations appear explicitly as factors \(f_j\). The external potential is fixed by the nuclei, while the Hartree and exchange–correlation terms depend on the density.](../../../assets/L29-ks-cycle.png){#fig-ks-cycle width="55%" fig-alt="An initial density produces an effective potential, which determines the orbitals and a new density. A failed self-consistency check returns to the potential; convergence gives energies, forces and stresses."}
 
 We can illustrate this feedback on the tight-binding ring. Let the on-site energy rise when an atom holds extra electrons:
 
@@ -462,6 +490,8 @@ When different mixing fractions reach the same fixed point, the final population
 
 ### What a DFT code returns
 
+![Selected electronic-structure packages. Access conditions and numerical representations differ across codes. Python interfaces, including ASE calculators and SPARC's SPARC-X-API, connect calculations to the same scripting environment used in this course.](../../../assets/L29-dft-packages.svg){#fig-dft-packages width="100%" fig-alt="VASP, FHI-aims and Gaussian under licensed distribution; Quantum ESPRESSO, GPAW and SPARC under open-source software."}
+
 Codes such as GPAW [@mortensen2024gpaw], Quantum ESPRESSO [@giannozzi2009quantum], and SPARC [@xu2021sparc] perform this electronic calculation with different numerical representations. For a periodic crystal, the inputs include the cell and element identities as well as nuclear positions. Numerical settings control the spatial resolution and the sampling of electronic states across the repeating crystal.
 
 ![The self-consistency loop in a GPAW calculation of the CuAg cell. The density-change measure falls overall as the iteration proceeds.](../../../assets/L29-scf.png){#fig-scf width="55%" fig-alt="The logarithm of the density change decreases over eight iterations, with a small rise near the end."}
@@ -478,7 +508,7 @@ A large crystal has many closely spaced electron levels. Their distribution is c
 Orbital-projected calculations are needed to quantify which parts come from s or d orbitals. The saved total DOS alone cannot establish that the low part is exclusively s-like.
 :::
 
-## The Cu–Ag mixing enthalpy from DFT
+### The Cu–Ag mixing enthalpy from DFT
 
 The code returns a **total cell energy**, including nucleus–nucleus repulsion and corrections for electron interactions. It is not simply the sum of occupied Kohn–Sham eigenvalues: that sum counts some interaction contributions more than once. This total energy is the quantity needed for comparing atomic arrangements.
 
@@ -503,6 +533,12 @@ How to read the result:
 
 The atoms were kept on ideal fcc sites and only the volume was relaxed. Allowing additional structural relaxation can lower each alloy energy. Replacing ordered cells by random arrangements changes the energies too, but does not guarantee a decrease. A quantitative free-energy model needs representative configurations, consistent reference calculations, and convergence checks on the cutoff and k-point sampling.
 
+### GPAW demo on molab
+
+Explore a DFT calculation with GPAW and connect the electronic solution to the total energies used to compare atomic arrangements.
+
+[![Open in molab](https://marimo.io/molab-shield.svg)](https://molab.marimo.io/notebooks/nb_iGCgvAZza4y15Ka8J65eax)
+
 ### Back to the lattice of L28
 
 DFT gives a total energy for each configuration. To use those results in L28's inexpensive lattice model, we make an additional approximation: describe the mixing enthalpy by \(\Omega x(1-x)\), then choose a nearest-neighbour bond penalty that reproduces it.
@@ -516,9 +552,11 @@ There are two ways to return to Monte Carlo:
 
 The second route retains sensitivity to the atomic environment beyond a count of unlike neighbours. Its cost motivates a learned potential.
 
-## Learned energies: MACE inside Monte Carlo
+## Level 3: Machine learning (ML)
 
 A DFT calculation solves for electrons at every new atomic arrangement. MC may need millions of proposed swaps. Can we learn the relation between an arrangement and its total energy, then use that relation repeatedly?
+
+![A survey of machine-learned interatomic potentials: neural-network, Gaussian approximation, spectral-neighbour and moment-tensor models. Reused from the guest lecture, which credits Logan Ward (Argonne National Laboratory).](../../../assets/L29-mlip-survey.png){#fig-mlip-survey width="100%" fig-alt="Examples of several MLIP families, with diagrams showing atomic representations mapped to energies."}
 
 Assignment 2 already used this idea in a small model: fit an energy function to reference cluster energies. A machine-learned interatomic potential allows a much more flexible dependence on the surrounding atoms. One common construction adds contributions associated with local atomic environments [@behler2007generalized]:
 
@@ -539,7 +577,15 @@ e_{\boldsymbol\theta}(\mathcal N_N),\\
 - \(\boldsymbol\theta\) contains parameters fitted to reference total energies and often forces.
 - The individual \(e_{\boldsymbol\theta}\) terms are model contributions. DFT does not supply a unique measured energy for each atom.
 
+![Atomic-cluster expansions describe an atom's neighbourhood through combinations of radial and angular functions. Higher-order combinations encode correlations among several neighbours. Reused from the guest lecture.](../../../assets/L29-ace.png){#fig-ace width="100%" fig-alt="An atom surrounded by neighbours and angular basis functions, followed by energy expansions involving increasing numbers of neighbours."}
+
 MACE is a model of this kind. It combines information about neighbouring atoms while building in the required behaviour under rotations, and can be trained on electronic-structure data [@batatia2022mace]. Pretrained MACE models provide a starting point across many elements [@batatia2025foundation]. Their predictions still need testing for the particular alloy, temperature, and structures we intend to sample. Including Cu and Ag in a model's element list does not establish accurate Cu–Ag mixing energies.
+
+::: {.callout-tip}
+## MLIPs are all about parameters!
+
+Training adjusts model parameters to fit reference energies and forces. The fitting idea is the same one developed in [Lecture 9](../../02/L09/index.qmd#the-basics-of-least-squares) and applied in [Lecture 10](../../02/L10/index.qmd#step-1-fitting-a-and-b-to-gas-measurements), with a much more flexible energy function.
+:::
 
 ### A complete energy evaluation for every swap
 
@@ -559,6 +605,14 @@ This proposal is symmetric because the reverse swap has the same selection proba
 A GPU can evaluate several configurations together. A straightforward parallel strategy is to run independent MC chains and batch one trial configuration from each chain. Each chain still makes its own sequential acceptance decision. Neighbouring swaps within one chain generally interact through the learned model, so accepting them independently from stale energies would change the transition probabilities.
 
 During a run, streamed snapshots can show the species arrangement alongside energy, acceptance fraction, and unlike-neighbour fraction. The scientifically useful speed is the number of effectively independent samples per second. GPU batching may improve energy-evaluation throughput, while streaming makes progress visible. Neither guarantees faster equilibration.
+
+### MACE–MC demo on molab
+
+Follow the streamed Cu–Ag configurations as Monte Carlo uses MACE energies to accept or reject trial swaps. Compare the evolving arrangement with the energy history.
+
+[![Open in molab](https://marimo.io/molab-shield.svg)](https://molab.marimo.io/notebooks/nb_HdiuoZhvbWeF1FAzxRdvSQ)
+
+![MACE–MC on a 108-atom Cu–Ag slab at 700 K, with 20% Ag overall. Over 300 swap trials, the top-layer Ag count rises from 10 to 13 out of 36 sites (28% to 36%), and the energy decreases by about 2.02 eV. The displayed atomic snapshot is at trial 0; the curves show the full run. This short trajectory illustrates surface enrichment, without establishing equilibrium.](../../../assets/L29-mace-mc-result.png){#fig-mace-mc-result width="100%" fig-alt="MACE–MC playback showing the top-layer Cu and Ag atoms, energy relative to the initial state, and top-layer Ag fraction over 300 swap trials. The surface Ag fraction remains above the 20 percent overall alloy fraction."}
 
 ### Does the learned energy preserve the MC decision?
 

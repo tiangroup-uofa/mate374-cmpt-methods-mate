@@ -1,0 +1,72 @@
+L29 survey figures — source and attribution record
+
+Guest-lecture originals (copied without raster resampling):
+/Users/ttian/Library/CloudStorage/GoogleDrive-ttian7@ualberta.ca/My Drive/Teaching/MATE 374/Fall 2025 (Hao Zhang)/guest_lecture/public/
+
+KS-flowchart.png -> L29-ks-cycle.png
+MLIPs.png -> L29-mlip-survey.png
+ACE.png -> L29-ace.png
+MACE.png -> L29-mace-architecture.png
+
+The guest notebook credits the MLIP overview to Logan Ward (Argonne),
+ACE to Drautz, PRB 2019, and MACE to Batatia, 2023. Original publication
+and reuse-licence details for these supplied rasters are not recorded in the
+guest notebook. Instructor should retain/confirm the original source credits
+before redistribution beyond the course. The KS source is likewise unspecified.
+Do not infer a precise publication source from the guest caption alone.
+The package slide in that notebook has text only, so a new SVG follows the
+instructor's annotated sketch instead.
+
+New SVGs contain embedded photographs with editable labels and layout:
+L29-schrodinger-dirac.svg
+L29-wavefunction-to-dft.svg
+
+Erwin Schrödinger:
+https://commons.wikimedia.org/wiki/File:Erwin_Schrödinger_-_Narodowe_Archiwum_Cyfrowe_(1-E-939).jpg
+Unknown photographer; National Digital Archives of Poland.
+Commons marks this photograph public domain.
+
+Paul Dirac:
+https://commons.wikimedia.org/wiki/File:Paul_Dirac,_1933.jpg
+Nobel Foundation; Commons marks this photograph public domain.
+The figure labels are paraphrases, not quotations.
+
+Walter Kohn:
+https://commons.wikimedia.org/wiki/File:Walter_Kohn.jpg
+Photographer Markus Pössel (Mapos), CC BY-SA 3.0:
+https://creativecommons.org/licenses/by-sa/3.0/
+Photo downsampled for embedding; no face retouching or cropping.
+The composite L29-wavefunction-to-dft.svg is shared under CC BY-SA 3.0
+for its newly authored layout and adapted Kohn photograph; the other
+photographs retain their source rights.
+
+Lu Jeu Sham:
+https://physics.ucsd.edu/people/profile/218
+Portrait identified in https://physics.ucsd.edu/people/faculty
+https://oec-static.ucsd.edu/img/profile/9ea470a2134fb87364a99b97dca6981f185b6bc7.jpg
+Institutional faculty portrait, reused for course identification.
+No explicit open reuse licence found; confirm permission before broader reuse.
+
+L29-dft-packages.svg:
+Official VASP logo: https://www.vasp.at/images/logo.png
+Official FHI-aims logo: https://fhi-aims.org/uploads/themes/FHIaims/logo_solid.svg
+Logos are reproduced to identify the software, with their original ownership.
+FHI-aims logo was rendered at 300 dpi for embedding.
+Added official logos:
+Quantum ESPRESSO: inline SVG from https://www.quantum-espresso.org/
+GPAW: https://gpaw.readthedocs.io/_images/gpaw-logo.svg
+Gaussian: https://gaussian.com/wp-content/uploads/2016/07/logo_image14.bmp
+SVG logo rasterizations saved at 300 dpi before embedding.
+GAMESS removed at instructor request.
+SPARC remains a text label pending an identifiable official logo. Its GitHub
+organization avatar is a generic identicon, and utils/atom/logo.png is an
+atom-utility illustration rather than a verified SPARC package logo.
+Package links:
+https://www.vasp.at/
+https://fhi-aims.org/
+https://gaussian.com/
+https://www.quantum-espresso.org/
+https://gpaw.readthedocs.io/
+https://github.com/SPARC-X/SPARC
+https://github.com/SPARC-X/SPARC-X-API
+https://www.msg.chem.iastate.edu/gamess/
