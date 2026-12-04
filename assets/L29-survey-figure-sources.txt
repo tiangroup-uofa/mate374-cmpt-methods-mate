@@ -47,6 +47,14 @@ https://oec-static.ucsd.edu/img/profile/9ea470a2134fb87364a99b97dca6981f185b6bc7
 Institutional faculty portrait, reused for course identification.
 No explicit open reuse licence found; confirm permission before broader reuse.
 
+L29-dos.png is the instructor-supplied replacement image:
+/Users/ttian/Downloads/image-5.png
+Original PNG dimensions: 1780 × 1480 pixels, 200 dpi metadata. It replaces the
+prior total-DOS plot with Cu, Ag, and CuAg total DOS plus Cu 3d / Ag 4d
+projected contributions. No further computational-method provenance was
+provided with the image. The data-based total-DOS script now writes
+L29-dos-total.png so it cannot overwrite this projected-DOS figure.
+
 L29-dft-packages.svg:
 Official VASP logo: https://www.vasp.at/images/logo.png
 Official FHI-aims logo: https://fhi-aims.org/uploads/themes/FHIaims/logo_solid.svg

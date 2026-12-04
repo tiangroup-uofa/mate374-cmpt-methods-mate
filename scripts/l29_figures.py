@@ -157,6 +157,7 @@ def ring_to_band():
 
 
 def dos():
+    """Render the total-DOS data separately; preserve the supplied projected-DOS figure."""
     f = DATA / "dos_cu_ag.json"
     if not f.exists():
         return
@@ -175,7 +176,7 @@ def dos():
     ax.legend(frameon=False)
     ax.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
-    fig.savefig(ASSETS / "L29-dos.png", dpi=300)
+    fig.savefig(ASSETS / "L29-dos-total.png", dpi=300)
 
 
 def scf():

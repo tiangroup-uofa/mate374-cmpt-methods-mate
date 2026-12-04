@@ -503,9 +503,9 @@ Codes such as GPAW [@mortensen2024gpaw], Quantum ESPRESSO [@giannozzi2009quantum
 
 A large crystal has many closely spaced electron levels. Their distribution is called the **density of states** (DOS): the number of available states per energy interval. The Fermi level marks the occupation boundary at zero electronic temperature. A DOS plot gives more detail about the electronic structure, while the MC acceptance rule uses a difference in total energies.
 
-![Total density of states of fcc Cu and Ag from PBE, with occupied states shaded and the Fermi level at zero. These curves do not separately resolve s and d contributions.](../../../assets/L29-dos.png){#fig-dos width="70%" fig-alt="Cu and Ag total density-of-states curves, with large peaks below zero energy and smaller nonzero values near zero."}
+![Density of states for Cu, Ag, and CuAg, with the Fermi energy at zero. Black curves show the total DOS; orange and grey shading show the Cu 3d and Ag 4d projections, respectively.](../../../assets/L29-dos.png){#fig-dos width="70%" fig-alt="Three density-of-states panels for Cu, Ag, and CuAg. The black curves show total DOS, with orange Cu 3d and grey Ag 4d projected contributions. The Fermi energy is marked at zero."}
 
-Orbital-projected calculations are needed to quantify which parts come from s or d orbitals. The saved total DOS alone cannot establish that the low part is exclusively s-like.
+The projected d-state contributions show where Cu 3d and Ag 4d states lie relative to the Fermi energy and how they overlap in CuAg.
 :::
 
 ### The Cu–Ag mixing enthalpy from DFT
