@@ -9,6 +9,7 @@ project:
   resources:
     - "exams/midterm-questions.pdf"
     - "exams/midterm-final-answers.pdf"
+    - "exams/final-mock-sample-handwritten-answer.pdf"
     - "completed-notebooks/**"
     - "project/data/**"
     - "project/MATE374-group-project.zip"

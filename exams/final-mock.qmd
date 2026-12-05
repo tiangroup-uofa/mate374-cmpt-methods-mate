@@ -43,3 +43,5 @@ Q2 opens a blank notebook with marimo and NumPy imported. Q3 provides a forward 
 
 [Mock final sample solutions (PDF)](final-mock-solutions.pdf)
 :::
+
+[Mock final sample handwritten answer (PDF)](final-mock-sample-handwritten-answer.pdf)
